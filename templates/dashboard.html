@@ -20,8 +20,60 @@
             border: 1px solid #334155;
             border-radius: 1rem;
         }
+        .form-control,
+        .form-select,
+        .input-group-text {
+            background-color: #0f172a;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+        .form-control:focus,
+        .form-select:focus {
+            background-color: #0f172a;
+            border-color: #38bdf8;
+            color: #f8fafc;
+            box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.2);
+        }
+        .form-control::placeholder {
+            color: #64748b;
+        }
         .text-muted-custom {
             color: #94a3b8;
+        }
+        .metric-income {
+            color: #4ade80;
+        }
+        .metric-expense {
+            color: #f87171;
+        }
+        .metric-balance {
+            color: #38bdf8;
+        }
+        .table-dark-custom {
+            --bs-table-bg: transparent;
+            --bs-table-hover-bg: rgba(51, 65, 85, 0.35);
+            --bs-table-border-color: #334155;
+            color: #f8fafc;
+        }
+        .category-badge {
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            font-weight: 500;
+        }
+        .filter-pill {
+            color: #cbd5e1;
+            border: 1px solid #334155;
+            background-color: #0f172a;
+        }
+        .filter-pill:hover {
+            color: #ffffff;
+            border-color: #475569;
+        }
+        .filter-pill.active {
+            background-color: #0ea5e9;
+            border-color: #0ea5e9;
+            color: #ffffff;
         }
     </style>
 </head>
@@ -42,37 +94,274 @@
         </div>
     </nav>
 
-    <main class="container py-5">
+    <main class="container py-4 py-md-5">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
-                <div class="row justify-content-center mb-3">
-                    <div class="col-12 col-lg-8">
-                        {% for category, message in messages %}
-                            <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
-                                {{ message }}
-                                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                            </div>
-                        {% endfor %}
-                    </div>
+                <div class="mb-4">
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                        </div>
+                    {% endfor %}
                 </div>
             {% endif %}
         {% endwith %}
 
-        <div class="row justify-content-center">
-            <div class="col-12 col-lg-8">
-                <div class="mb-4">
-                    <h1 class="h3 fw-bold text-white mb-1">Welcome back, {{ full_name }}</h1>
-                    <p class="text-muted-custom mb-0">Here is your SmartSpend AI account overview.</p>
-                </div>
+        <div class="mb-4">
+            <h1 class="h3 fw-bold text-white mb-1">Financial Dashboard</h1>
+            <p class="text-muted-custom mb-0">
+                Track your income, expenses, and remaining balance in one place.
+            </p>
+        </div>
 
-                <div class="card surface-card shadow-lg">
-                    <div class="card-body p-4 p-md-5">
+        <!-- Row 1: 4 Summary Cards -->
+        <div class="row g-3 g-md-4 mb-4">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card surface-card h-100 shadow-sm">
+                    <div class="card-body p-4">
                         <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
                             Base Monthly Income
                         </p>
-                        <h2 class="display-5 fw-bold text-info mb-0">
+                        <h2 class="h3 fw-bold text-white mb-0">
                             &#8377;{{ "{:,.2f}".format(monthly_income|float) }}
                         </h2>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card surface-card h-100 shadow-sm">
+                    <div class="card-body p-4">
+                        <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
+                            Total Income
+                        </p>
+                        <h2 class="h3 fw-bold metric-income mb-0">
+                            &#8377;{{ "{:,.2f}".format(total_income|float) }}
+                        </h2>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card surface-card h-100 shadow-sm">
+                    <div class="card-body p-4">
+                        <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
+                            Total Expenses
+                        </p>
+                        <h2 class="h3 fw-bold metric-expense mb-0">
+                            &#8377;{{ "{:,.2f}".format(total_expense|float) }}
+                        </h2>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card surface-card h-100 shadow-sm">
+                    <div class="card-body p-4">
+                        <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
+                            Remaining Balance
+                        </p>
+                        <h2 class="h3 fw-bold {{ 'metric-expense' if net_balance < 0 else 'metric-balance' }} mb-0">
+                            &#8377;{{ "{:,.2f}".format(net_balance|float) }}
+                        </h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 2: Split Layout -->
+        <div class="row g-4 align-items-start">
+            <!-- Left: Add Transaction Card -->
+            <div class="col-12 col-lg-4">
+                <div class="card surface-card shadow-sm">
+                    <div class="card-body p-4">
+                        <h2 class="h5 fw-bold text-white mb-3">Add Transaction</h2>
+
+                        <form method="POST" action="{{ url_for('add_transaction') }}">
+                            <div class="mb-3">
+                                <label for="tx_type" class="form-label fw-medium">Type</label>
+                                <select class="form-select" id="tx_type" name="type" required>
+                                    <option value="Expense" selected>Expense</option>
+                                    <option value="Income">Income</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="category" class="form-label fw-medium">Category</label>
+                                <select class="form-select" id="category" name="category" required>
+                                    <option value="Food & Dining">Food &amp; Dining</option>
+                                    <option value="Transportation">Transportation</option>
+                                    <option value="Shopping">Shopping</option>
+                                    <option value="Bills & Utilities">Bills &amp; Utilities</option>
+                                    <option value="Entertainment">Entertainment</option>
+                                    <option value="Education">Education</option>
+                                    <option value="Health">Health</option>
+                                    <option value="Salary / Freelance">Salary / Freelance</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="amount" class="form-label fw-medium">Amount (&#8377;)</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">&#8377;</span>
+                                    <input
+                                        type="number"
+                                        class="form-control"
+                                        id="amount"
+                                        name="amount"
+                                        placeholder="0.00"
+                                        step="0.01"
+                                        min="0.01"
+                                        required
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="description" class="form-label fw-medium">Description</label>
+                                <input
+                                    type="text"
+                                    class="form-control"
+                                    id="description"
+                                    name="description"
+                                    placeholder="e.g. Grocery run or Freelance payout"
+                                    maxlength="255"
+                                    required
+                                >
+                            </div>
+
+                            <div class="mb-4">
+                                <label for="transaction_date" class="form-label fw-medium">Date</label>
+                                <input
+                                    type="date"
+                                    class="form-control"
+                                    id="transaction_date"
+                                    name="transaction_date"
+                                    value="{{ today }}"
+                                    required
+                                >
+                            </div>
+
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-primary fw-semibold py-2">
+                                    Add Transaction
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Recent Transactions Card -->
+            <div class="col-12 col-lg-8">
+                <div class="card surface-card shadow-sm">
+                    <div class="card-body p-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+                            <h2 class="h5 fw-bold text-white mb-0">Recent Transactions</h2>
+
+                            <div class="nav nav-pills gap-2" role="navigation" aria-label="Filter transactions by type">
+                                <a
+                                    href="{{ url_for('dashboard') }}"
+                                    class="btn btn-sm rounded-pill px-3 filter-pill {{ 'active' if not active_filter }}"
+                                >
+                                    All
+                                </a>
+                                <a
+                                    href="{{ url_for('dashboard', type='Expense') }}"
+                                    class="btn btn-sm rounded-pill px-3 filter-pill {{ 'active' if active_filter == 'Expense' }}"
+                                >
+                                    Expenses
+                                </a>
+                                <a
+                                    href="{{ url_for('dashboard', type='Income') }}"
+                                    class="btn btn-sm rounded-pill px-3 filter-pill {{ 'active' if active_filter == 'Income' }}"
+                                >
+                                    Income
+                                </a>
+                            </div>
+                        </div>
+
+                        {% if transactions %}
+                            <div class="table-responsive">
+                                <table class="table table-dark-custom table-hover align-middle mb-0">
+                                    <thead>
+                                        <tr class="text-muted-custom small text-uppercase">
+                                            <th scope="col">Date</th>
+                                            <th scope="col">Description</th>
+                                            <th scope="col">Category</th>
+                                            <th scope="col">Type</th>
+                                            <th scope="col" class="text-end">Amount</th>
+                                            <th scope="col" class="text-end">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for tx in transactions %}
+                                            <tr>
+                                                <td class="text-nowrap text-muted-custom small">
+                                                    {{ tx.transaction_date }}
+                                                </td>
+                                                <td class="fw-medium text-white">
+                                                    {{ tx.description }}
+                                                </td>
+                                                <td>
+                                                    <span class="badge category-badge rounded-pill px-2 py-1">
+                                                        {{ tx.category }}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    {% if tx.type == 'Income' %}
+                                                        <span class="badge bg-success-subtle text-success-emphasis rounded-pill">
+                                                            Income
+                                                        </span>
+                                                    {% else %}
+                                                        <span class="badge bg-danger-subtle text-danger-emphasis rounded-pill">
+                                                            Expense
+                                                        </span>
+                                                    {% endif %}
+                                                </td>
+                                                <td class="text-end text-nowrap fw-semibold {{ 'metric-income' if tx.type == 'Income' else 'metric-expense' }}">
+                                                    {{ '+₹' if tx.type == 'Income' else '-₹' }}{{ "{:,.2f}".format(tx.amount|float) }}
+                                                </td>
+                                                <td class="text-end">
+                                                    <form
+                                                        method="POST"
+                                                        action="{{ url_for('delete_transaction', tx_id=tx.transaction_id) }}"
+                                                        class="d-inline"
+                                                    >
+                                                        <button
+                                                            type="submit"
+                                                            class="btn btn-outline-danger btn-sm"
+                                                            aria-label="Delete transaction"
+                                                        >
+                                                            Delete
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <div class="text-center py-5 px-3 border rounded-3" style="border-color: #334155 !important; background-color: #0f172a;">
+                                <p class="fw-semibold text-white mb-1">
+                                    {% if active_filter %}
+                                        No {{ active_filter.lower() }} transactions found.
+                                    {% else %}
+                                        No transactions recorded yet.
+                                    {% endif %}
+                                </p>
+                                <p class="text-muted-custom small mb-0">
+                                    {% if active_filter %}
+                                        Switch to All or add a new {{ active_filter.lower() }} entry using the form.
+                                    {% else %}
+                                        Use the Add Transaction form on the left to log your first income or expense.
+                                    {% endif %}
+                                </p>
+                            </div>
+                        {% endif %}
                     </div>
                 </div>
             </div>

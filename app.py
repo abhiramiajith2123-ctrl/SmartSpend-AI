@@ -1,4 +1,5 @@
 import os
+from datetime import date, datetime
 from functools import wraps
 
 import mysql.connector
@@ -153,12 +154,161 @@ def login():
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    """Render the protected user dashboard."""
+    """Render the protected user dashboard with summary metrics and transactions."""
+    user_id = session["user_id"]
+    base_income = float(session.get("monthly_income", 0.0))
+    tx_type_filter = request.args.get("type", "").strip()
+    if tx_type_filter not in ("Income", "Expense"):
+        tx_type_filter = ""
+
+    all_transactions = []
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """
+            SELECT transaction_id, user_id, type, category, description, amount, transaction_date
+            FROM transactions
+            WHERE user_id = %s
+            ORDER BY transaction_date DESC, transaction_id DESC
+            """,
+            (user_id,),
+        )
+        all_transactions = cursor.fetchall()
+    except mysql.connector.Error as err:
+        app.logger.error("Database error loading dashboard: %s", err)
+        flash(f"Database error loading transactions: {err.msg}", "danger")
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+    additional_income = sum(
+        float(tx["amount"]) for tx in all_transactions if tx["type"] == "Income"
+    )
+    total_expense = sum(
+        float(tx["amount"]) for tx in all_transactions if tx["type"] == "Expense"
+    )
+    total_income = base_income + additional_income
+    net_balance = total_income - total_expense
+
+    filtered_transactions = (
+        [tx for tx in all_transactions if tx["type"] == tx_type_filter]
+        if tx_type_filter
+        else all_transactions
+    )
+
     return render_template(
         "dashboard.html",
         full_name=session.get("full_name", ""),
-        monthly_income=session.get("monthly_income", 0.0),
+        monthly_income=base_income,
+        additional_income=additional_income,
+        total_income=total_income,
+        total_expense=total_expense,
+        net_balance=net_balance,
+        transactions=filtered_transactions,
+        today=date.today().isoformat(),
+        active_filter=tx_type_filter,
     )
+
+
+@app.route("/add_transaction", methods=["POST"])
+@login_required
+def add_transaction():
+    """Validate and insert a new income or expense transaction for the logged-in user."""
+    tx_type = request.form.get("type", "").strip()
+    category = request.form.get("category", "").strip()
+    amount_raw = request.form.get("amount", "").strip()
+    description = request.form.get("description", "").strip()
+    transaction_date_raw = request.form.get("transaction_date", "").strip()
+
+    if tx_type not in ("Income", "Expense"):
+        flash("Please select a valid transaction type (Income or Expense).", "warning")
+        return redirect(url_for("dashboard"))
+
+    if not category or len(category) > 50:
+        flash("Please select a valid category.", "warning")
+        return redirect(url_for("dashboard"))
+
+    if not description or len(description) > 255:
+        flash("Please enter a description (max 255 characters).", "warning")
+        return redirect(url_for("dashboard"))
+
+    try:
+        amount = float(amount_raw)
+        if amount <= 0:
+            raise ValueError("Amount must be positive.")
+    except ValueError:
+        flash("Please enter a valid amount greater than zero.", "warning")
+        return redirect(url_for("dashboard"))
+
+    try:
+        transaction_date = datetime.strptime(transaction_date_raw, "%Y-%m-%d").date()
+    except ValueError:
+        flash("Please enter a valid transaction date.", "warning")
+        return redirect(url_for("dashboard"))
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            """
+            INSERT INTO transactions (user_id, type, category, description, amount, transaction_date)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (session["user_id"], tx_type, category, description, amount, transaction_date),
+        )
+        conn.commit()
+        flash("Transaction added successfully!", "success")
+    except mysql.connector.Error as err:
+        if conn is not None and conn.is_connected():
+            conn.rollback()
+        app.logger.error("Database error adding transaction: %s", err)
+        flash(f"Database error adding transaction: {err.msg}", "danger")
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+    return redirect(url_for("dashboard"))
+
+
+@app.route("/delete_transaction/<int:tx_id>", methods=["POST"])
+@login_required
+def delete_transaction(tx_id):
+    """Delete a transaction only if it belongs to the currently logged-in user."""
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            "DELETE FROM transactions WHERE transaction_id = %s AND user_id = %s",
+            (tx_id, session["user_id"]),
+        )
+        if cursor.rowcount > 0:
+            conn.commit()
+            flash("Transaction deleted.", "info")
+        else:
+            flash("Transaction not found or you do not have permission to delete it.", "warning")
+    except mysql.connector.Error as err:
+        if conn is not None and conn.is_connected():
+            conn.rollback()
+        app.logger.error("Database error deleting transaction: %s", err)
+        flash(f"Database error deleting transaction: {err.msg}", "danger")
+    finally:
+        if cursor is not None:
+            cursor.close()
+        if conn is not None and conn.is_connected():
+            conn.close()
+
+    return redirect(url_for("dashboard"))
 
 
 @app.route("/logout")
