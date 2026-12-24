@@ -1,0 +1,1 @@
+"""SmartSpend AI utility package."""

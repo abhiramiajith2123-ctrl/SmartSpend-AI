@@ -1,0 +1,479 @@
+:root {
+    --bg-obsidian: #0B1120;
+    --bg-surface: #111A2E;
+    --bg-surface-hover: #16223B;
+    --bg-input: #0D1526;
+    --border-subtle: rgba(148, 163, 184, 0.14);
+    --border-strong: rgba(148, 163, 184, 0.25);
+    --accent-indigo: #6366F1;
+    --accent-indigo-hover: #4F46E5;
+    --accent-emerald: #10B981;
+    --accent-amber: #F59E0B;
+    --accent-rose: #F43F5E;
+    --accent-sky: #38BDF8;
+    --text-primary: #F8FAFC;
+    --text-muted: #94A3B8;
+    --sidebar-width: 250px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--bg-obsidian);
+    color: var(--text-primary);
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+.text-muted-fintech {
+    color: var(--text-muted) !important;
+}
+
+.text-indigo {
+    color: #818CF8 !important;
+}
+
+.text-emerald {
+    color: var(--accent-emerald) !important;
+}
+
+.text-amber {
+    color: var(--accent-amber) !important;
+}
+
+.text-rose {
+    color: var(--accent-rose) !important;
+}
+
+.text-sky {
+    color: var(--accent-sky) !important;
+}
+
+/* Cards & Elevated Surfaces */
+.fintech-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px -10px rgba(2, 6, 23, 0.65);
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.fintech-card-hover:hover {
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+    box-shadow: 0 16px 36px -12px rgba(2, 6, 23, 0.8);
+}
+
+.sub-surface {
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+}
+
+/* Buttons & Badges */
+.btn-indigo {
+    background-color: var(--accent-indigo);
+    border-color: var(--accent-indigo);
+    color: #FFFFFF;
+    font-weight: 600;
+}
+
+.btn-indigo:hover,
+.btn-indigo:focus {
+    background-color: var(--accent-indigo-hover);
+    border-color: var(--accent-indigo-hover);
+    color: #FFFFFF;
+}
+
+.btn-ghost {
+    background-color: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+}
+
+.btn-ghost:hover {
+    background-color: rgba(148, 163, 184, 0.16);
+    border-color: var(--border-strong);
+    color: #FFFFFF;
+}
+
+.kpi-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.kpi-label {
+    min-width: 0;
+    flex: 1;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    line-height: 1.35;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.kpi-icon-badge {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.card-header-action {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.badge-indigo-soft {
+    background-color: rgba(99, 102, 241, 0.15);
+    color: #A5B4FC;
+    border: 1px solid rgba(99, 102, 241, 0.3);
+}
+
+.badge-emerald-soft {
+    background-color: rgba(16, 185, 129, 0.14);
+    color: #34D399;
+    border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.badge-amber-soft {
+    background-color: rgba(245, 158, 11, 0.14);
+    color: #FBBF24;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.badge-rose-soft {
+    background-color: rgba(244, 63, 94, 0.14);
+    color: #FB7185;
+    border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+.badge-sky-soft {
+    background-color: rgba(56, 189, 248, 0.14);
+    color: #7DD3FC;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.category-chip {
+    background-color: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border-subtle);
+    color: #CBD5E1;
+    font-weight: 500;
+    font-size: 0.78rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+/* Form Controls */
+.form-control,
+.form-select,
+.input-group-text {
+    background-color: var(--bg-input);
+    border-color: var(--border-subtle);
+    color: var(--text-primary);
+    border-radius: 10px;
+}
+
+.input-group .form-control {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.input-group .input-group-text {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    color: var(--text-muted);
+}
+
+.form-control:focus,
+.form-select:focus {
+    background-color: var(--bg-input);
+    border-color: var(--accent-indigo);
+    color: var(--text-primary);
+    box-shadow: 0 0 0 0.2rem rgba(99, 102, 241, 0.22);
+}
+
+.form-control::placeholder {
+    color: #64748B;
+}
+
+/* App Shell: Sidebar + Main Workspace */
+.app-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+.sidebar {
+    width: var(--sidebar-width);
+    height: 100vh;
+    background-color: #0D1526;
+    border-right: 1px solid var(--border-subtle);
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1030;
+    display: flex;
+    flex-direction: column;
+    padding: 1rem 0.85rem;
+}
+
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.25rem 0.65rem 0.9rem;
+    text-decoration: none;
+    color: #FFFFFF;
+    flex-shrink: 0;
+}
+
+.brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #6366F1 0%, #38BDF8 100%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 1.05rem;
+    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35);
+}
+
+.sidebar-nav {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 0.2rem;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+}
+
+.sidebar-nav::-webkit-scrollbar {
+    width: 5px;
+}
+
+.sidebar-nav::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.25);
+    border-radius: 999px;
+}
+
+.sidebar-nav::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.42);
+}
+
+.nav-section-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #64748B;
+    padding: 0.55rem 0.75rem 0.25rem;
+}
+
+.sidebar-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.48rem 0.75rem;
+    border-radius: 10px;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 500;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    margin-bottom: 0.1rem;
+}
+
+.sidebar-nav-link:hover {
+    background-color: rgba(148, 163, 184, 0.09);
+    color: var(--text-primary);
+}
+
+.sidebar-nav-link.active {
+    background-color: var(--accent-indigo);
+    color: #FFFFFF;
+    font-weight: 600;
+    box-shadow: 0 6px 16px -4px rgba(99, 102, 241, 0.55);
+}
+
+.sidebar-user-card {
+    flex-shrink: 0;
+    margin-top: 0.75rem;
+    padding: 0.85rem;
+    border-radius: 12px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+}
+
+.avatar-circle {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.35), rgba(56, 189, 248, 0.35));
+    border: 1px solid rgba(129, 140, 248, 0.45);
+    color: #E0E7FF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.82rem;
+    flex-shrink: 0;
+}
+
+.main-wrapper {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+@media (min-width: 992px) {
+    .main-wrapper {
+        margin-left: var(--sidebar-width);
+    }
+}
+
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    background-color: rgba(11, 17, 32, 0.86);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 0.85rem 1.5rem;
+}
+
+.month-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.38rem 0.8rem;
+    border-radius: 999px;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: #CBD5E1;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+/* Tables */
+.table-fintech {
+    --bs-table-bg: transparent;
+    --bs-table-hover-bg: rgba(148, 163, 184, 0.06);
+    --bs-table-border-color: var(--border-subtle);
+    color: var(--text-primary);
+}
+
+.table-fintech thead th {
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+    border-bottom-color: var(--border-subtle);
+    padding-top: 0.65rem;
+    padding-bottom: 0.65rem;
+}
+
+/* Progress Bars */
+.progress-fintech {
+    height: 8px;
+    background-color: rgba(148, 163, 184, 0.14);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.progress-bar-emerald {
+    background-color: var(--accent-emerald);
+}
+
+.progress-bar-amber {
+    background-color: var(--accent-amber);
+}
+
+.progress-bar-rose {
+    background-color: var(--accent-rose);
+}
+
+.progress-bar-sky {
+    background-color: var(--accent-sky);
+}
+
+.progress-bar-indigo {
+    background-color: var(--accent-indigo);
+}
+
+/* Modals & Offcanvas */
+.modal-content,
+.offcanvas {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+}
+
+.modal-header,
+.modal-footer,
+.offcanvas-header {
+    border-color: var(--border-subtle);
+}
+
+/* Chart Center Label Wrapper */
+.doughnut-wrapper {
+    position: relative;
+    height: 230px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.doughnut-center-label {
+    position: absolute;
+    text-align: center;
+    pointer-events: none;
+}
+
+/* Toast Alerts */
+.toast-container-fintech {
+    z-index: 1080;
+}
+
+.fintech-toast {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    box-shadow: 0 14px 35px rgba(2, 6, 23, 0.75);
+    color: var(--text-primary);
+}
+
+/* Auth Pages */
+.auth-wrapper {
+    min-height: 100vh;
+    background:
+        radial-gradient(circle at 15% 15%, rgba(99, 102, 241, 0.16), transparent 42%),
+        radial-gradient(circle at 85% 80%, rgba(56, 189, 248, 0.12), transparent 40%),
+        var(--bg-obsidian);
+}

@@ -1,373 +1,387 @@
-<!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dashboard | SmartSpend AI</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        body {
-            background-color: #0f172a;
-            color: #f8fafc;
-            min-height: 100vh;
-        }
-        .navbar-custom {
-            background-color: #1e293b;
-            border-bottom: 1px solid #334155;
-        }
-        .surface-card {
-            background-color: #1e293b;
-            border: 1px solid #334155;
-            border-radius: 1rem;
-        }
-        .form-control,
-        .form-select,
-        .input-group-text {
-            background-color: #0f172a;
-            border-color: #334155;
-            color: #f8fafc;
-        }
-        .form-control:focus,
-        .form-select:focus {
-            background-color: #0f172a;
-            border-color: #38bdf8;
-            color: #f8fafc;
-            box-shadow: 0 0 0 0.2rem rgba(56, 189, 248, 0.2);
-        }
-        .form-control::placeholder {
-            color: #64748b;
-        }
-        .text-muted-custom {
-            color: #94a3b8;
-        }
-        .metric-income {
-            color: #4ade80;
-        }
-        .metric-expense {
-            color: #f87171;
-        }
-        .metric-balance {
-            color: #38bdf8;
-        }
-        .table-dark-custom {
-            --bs-table-bg: transparent;
-            --bs-table-hover-bg: rgba(51, 65, 85, 0.35);
-            --bs-table-border-color: #334155;
-            color: #f8fafc;
-        }
-        .category-badge {
-            background-color: #0f172a;
-            border: 1px solid #334155;
-            color: #cbd5e1;
-            font-weight: 500;
-        }
-        .filter-pill {
-            color: #cbd5e1;
-            border: 1px solid #334155;
-            background-color: #0f172a;
-        }
-        .filter-pill:hover {
-            color: #ffffff;
-            border-color: #475569;
-        }
-        .filter-pill.active {
-            background-color: #0ea5e9;
-            border-color: #0ea5e9;
-            color: #ffffff;
-        }
-    </style>
-</head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-custom py-3">
-        <div class="container">
-            <a class="navbar-brand fw-bold text-white fs-4" href="{{ url_for('dashboard') }}">
-                SmartSpend AI
-            </a>
-            <div class="d-flex align-items-center gap-3 ms-auto">
-                <span class="text-light small d-none d-sm-inline">
-                    Welcome, <strong>{{ full_name }}</strong>
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Row 1: 4 Compact KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="fintech-card fintech-card-hover p-3 p-md-4 h-100">
+            <div class="kpi-card-header mb-3">
+                <span class="kpi-label">Total Monthly Income</span>
+                <span class="kpi-icon-badge badge-emerald-soft">
+                    <i class="bi bi-cash-stack"></i>
                 </span>
-                <a href="{{ url_for('logout') }}" class="btn btn-outline-light btn-sm px-3">
-                    Logout
-                </a>
+            </div>
+            <div class="h4 fw-bold text-white tabular-nums mb-1">{{ total_monthly_income|inr }}</div>
+            <div class="small text-muted-fintech">Salary + other + logged income</div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="fintech-card fintech-card-hover p-3 p-md-4 h-100">
+            <div class="kpi-card-header mb-3">
+                <span class="kpi-label">Total Expenses</span>
+                <span class="kpi-icon-badge badge-rose-soft">
+                    <i class="bi bi-credit-card"></i>
+                </span>
+            </div>
+            <div class="h4 fw-bold text-rose tabular-nums mb-1">{{ total_monthly_expense|inr }}</div>
+            <div class="small text-muted-fintech">Spent in {{ month_label }}</div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="fintech-card fintech-card-hover p-3 p-md-4 h-100">
+            <div class="kpi-card-header mb-3">
+                <span class="kpi-label">Remaining Balance</span>
+                <span class="kpi-icon-badge badge-indigo-soft">
+                    <i class="bi bi-piggy-bank"></i>
+                </span>
+            </div>
+            <div class="h4 fw-bold tabular-nums mb-1 {{ 'text-rose' if remaining_balance < 0 else 'text-emerald' }}">
+                {{ remaining_balance|inr }}
+            </div>
+            <div class="small">
+                <span class="badge {{ 'badge-rose-soft' if savings_rate < 0 else 'badge-emerald-soft' }} rounded-pill tabular-nums">
+                    {{ savings_rate }}% savings rate
+                </span>
             </div>
         </div>
-    </nav>
+    </div>
 
-    <main class="container py-4 py-md-5">
-        {% with messages = get_flashed_messages(with_categories=true) %}
-            {% if messages %}
-                <div class="mb-4">
-                    {% for category, message in messages %}
-                        <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
-                            {{ message }}
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="fintech-card fintech-card-hover p-3 p-md-4 h-100">
+            <div class="kpi-card-header mb-3">
+                <span class="kpi-label">Safe-to-Spend Daily</span>
+                <span class="kpi-icon-badge badge-sky-soft">
+                    <i class="bi bi-lightning-charge"></i>
+                </span>
+            </div>
+            <div class="h4 fw-bold text-sky tabular-nums mb-1">{{ safe_to_spend_daily|inr }}</div>
+            <div class="small text-muted-fintech tabular-nums">
+                {{ days_remaining }} day(s) left &middot; {{ active_unpaid_commitments|inr }} unpaid fixed
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Row 2: Interactive Chart.js Analytics -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-5">
+        <div class="fintech-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h6 fw-bold text-white mb-0">Category Spending</h2>
+                    <small class="text-muted-fintech">{{ month_label }} breakdown</small>
+                </div>
+                <a href="{{ url_for('planner') }}" class="btn btn-ghost btn-sm card-header-action">Budgets</a>
+            </div>
+
+            {% if doughnut_values %}
+                <div class="doughnut-wrapper mb-3">
+                    <canvas id="categoryDoughnutChart"></canvas>
+                    <div class="doughnut-center-label">
+                        <div class="text-muted-fintech" style="font-size: 0.72rem;">Total Spent</div>
+                        <div class="fw-bold text-white tabular-nums small">{{ total_monthly_expense|inr }}</div>
+                    </div>
+                </div>
+                <div class="d-flex flex-column gap-2 mt-auto">
+                    {% for item in doughnut_breakdown[:5] %}
+                        <div class="d-flex justify-content-between align-items-center gap-3 small">
+                            <span class="text-light text-truncate">{{ item.category }}</span>
+                            <span class="d-inline-flex align-items-center gap-2 text-muted-fintech tabular-nums text-nowrap flex-shrink-0">
+                                <strong class="text-white">{{ item.amount|inr }}</strong>
+                                <span>({{ item.pct }}%)</span>
+                            </span>
                         </div>
                     {% endfor %}
                 </div>
+            {% else %}
+                <div class="sub-surface text-center py-5 px-3 my-auto">
+                    <i class="bi bi-pie-chart text-indigo fs-2 mb-2 d-block"></i>
+                    <p class="fw-semibold text-white mb-1 small">No expenses logged for {{ month_label }}</p>
+                    <p class="text-muted-fintech small mb-3">Record your first expense to unlock category analytics.</p>
+                    <button type="button" class="btn btn-indigo btn-sm" data-bs-toggle="modal" data-bs-target="#addTransactionModal">
+                        <i class="bi bi-plus-lg me-1"></i>Add Expense
+                    </button>
+                </div>
             {% endif %}
-        {% endwith %}
-
-        <div class="mb-4">
-            <h1 class="h3 fw-bold text-white mb-1">Financial Dashboard</h1>
-            <p class="text-muted-custom mb-0">
-                Track your income, expenses, and remaining balance in one place.
-            </p>
         </div>
+    </div>
 
-        <!-- Row 1: 4 Summary Cards -->
-        <div class="row g-3 g-md-4 mb-4">
-            <div class="col-12 col-sm-6 col-xl-3">
-                <div class="card surface-card h-100 shadow-sm">
-                    <div class="card-body p-4">
-                        <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
-                            Base Monthly Income
-                        </p>
-                        <h2 class="h3 fw-bold text-white mb-0">
-                            &#8377;{{ "{:,.2f}".format(monthly_income|float) }}
-                        </h2>
-                    </div>
+    <div class="col-12 col-lg-7">
+        <div class="fintech-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h6 fw-bold text-white mb-0">Monthly Income vs. Expenses</h2>
+                    <small class="text-muted-fintech">6-month cashflow trend (profile income + logged transactions)</small>
                 </div>
+                <a href="{{ url_for('transactions') }}" class="btn btn-ghost btn-sm card-header-action">History</a>
             </div>
-
-            <div class="col-12 col-sm-6 col-xl-3">
-                <div class="card surface-card h-100 shadow-sm">
-                    <div class="card-body p-4">
-                        <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
-                            Total Income
-                        </p>
-                        <h2 class="h3 fw-bold metric-income mb-0">
-                            &#8377;{{ "{:,.2f}".format(total_income|float) }}
-                        </h2>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-12 col-sm-6 col-xl-3">
-                <div class="card surface-card h-100 shadow-sm">
-                    <div class="card-body p-4">
-                        <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
-                            Total Expenses
-                        </p>
-                        <h2 class="h3 fw-bold metric-expense mb-0">
-                            &#8377;{{ "{:,.2f}".format(total_expense|float) }}
-                        </h2>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-12 col-sm-6 col-xl-3">
-                <div class="card surface-card h-100 shadow-sm">
-                    <div class="card-body p-4">
-                        <p class="text-uppercase small fw-semibold text-muted-custom mb-2">
-                            Remaining Balance
-                        </p>
-                        <h2 class="h3 fw-bold {{ 'metric-expense' if net_balance < 0 else 'metric-balance' }} mb-0">
-                            &#8377;{{ "{:,.2f}".format(net_balance|float) }}
-                        </h2>
-                    </div>
-                </div>
+            <div style="height: 290px;" class="flex-grow-1">
+                <canvas id="monthlyTrendChart"></canvas>
             </div>
         </div>
+    </div>
+</div>
 
-        <!-- Row 2: Split Layout -->
-        <div class="row g-4 align-items-start">
-            <!-- Left: Add Transaction Card -->
-            <div class="col-12 col-lg-4">
-                <div class="card surface-card shadow-sm">
-                    <div class="card-body p-4">
-                        <h2 class="h5 fw-bold text-white mb-3">Add Transaction</h2>
-
-                        <form method="POST" action="{{ url_for('add_transaction') }}">
-                            <div class="mb-3">
-                                <label for="tx_type" class="form-label fw-medium">Type</label>
-                                <select class="form-select" id="tx_type" name="type" required>
-                                    <option value="Expense" selected>Expense</option>
-                                    <option value="Income">Income</option>
-                                </select>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="category" class="form-label fw-medium">Category</label>
-                                <select class="form-select" id="category" name="category" required>
-                                    <option value="Food & Dining">Food &amp; Dining</option>
-                                    <option value="Transportation">Transportation</option>
-                                    <option value="Shopping">Shopping</option>
-                                    <option value="Bills & Utilities">Bills &amp; Utilities</option>
-                                    <option value="Entertainment">Entertainment</option>
-                                    <option value="Education">Education</option>
-                                    <option value="Health">Health</option>
-                                    <option value="Salary / Freelance">Salary / Freelance</option>
-                                    <option value="Other">Other</option>
-                                </select>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="amount" class="form-label fw-medium">Amount (&#8377;)</label>
-                                <div class="input-group">
-                                    <span class="input-group-text">&#8377;</span>
-                                    <input
-                                        type="number"
-                                        class="form-control"
-                                        id="amount"
-                                        name="amount"
-                                        placeholder="0.00"
-                                        step="0.01"
-                                        min="0.01"
-                                        required
-                                    >
-                                </div>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="description" class="form-label fw-medium">Description</label>
-                                <input
-                                    type="text"
-                                    class="form-control"
-                                    id="description"
-                                    name="description"
-                                    placeholder="e.g. Grocery run or Freelance payout"
-                                    maxlength="255"
-                                    required
-                                >
-                            </div>
-
-                            <div class="mb-4">
-                                <label for="transaction_date" class="form-label fw-medium">Date</label>
-                                <input
-                                    type="date"
-                                    class="form-control"
-                                    id="transaction_date"
-                                    name="transaction_date"
-                                    value="{{ today }}"
-                                    required
-                                >
-                            </div>
-
-                            <div class="d-grid">
-                                <button type="submit" class="btn btn-primary fw-semibold py-2">
-                                    Add Transaction
-                                </button>
-                            </div>
-                        </form>
-                    </div>
+<!-- Row 3: Budget Health, Emergency Fund & Latest 5 Transactions -->
+<div class="row g-3">
+    <!-- Budget Health Snapshot -->
+    <div class="col-12 col-md-6 col-xl-4">
+        <div class="fintech-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h6 fw-bold text-white mb-0">Budget Health</h2>
+                    <small class="text-muted-fintech">Top categories for {{ month_label }}</small>
                 </div>
+                <a href="{{ url_for('planner') }}" class="text-indigo small text-decoration-none fw-semibold card-header-action">Manage &rarr;</a>
             </div>
 
-            <!-- Right: Recent Transactions Card -->
-            <div class="col-12 col-lg-8">
-                <div class="card surface-card shadow-sm">
-                    <div class="card-body p-4">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-                            <h2 class="h5 fw-bold text-white mb-0">Recent Transactions</h2>
-
-                            <div class="nav nav-pills gap-2" role="navigation" aria-label="Filter transactions by type">
-                                <a
-                                    href="{{ url_for('dashboard') }}"
-                                    class="btn btn-sm rounded-pill px-3 filter-pill {{ 'active' if not active_filter }}"
-                                >
-                                    All
-                                </a>
-                                <a
-                                    href="{{ url_for('dashboard', type='Expense') }}"
-                                    class="btn btn-sm rounded-pill px-3 filter-pill {{ 'active' if active_filter == 'Expense' }}"
-                                >
-                                    Expenses
-                                </a>
-                                <a
-                                    href="{{ url_for('dashboard', type='Income') }}"
-                                    class="btn btn-sm rounded-pill px-3 filter-pill {{ 'active' if active_filter == 'Income' }}"
-                                >
-                                    Income
-                                </a>
+            {% if top_budgets %}
+                <div class="d-flex flex-column gap-3">
+                    {% for b in top_budgets %}
+                        <div class="sub-surface p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-semibold small text-white">{{ b.category }}</span>
+                                <span class="badge badge-{{ 'emerald' if b.status_class == 'success' else ('amber' if b.status_class == 'warning' else 'rose') }}-soft rounded-pill">
+                                    {{ b.status_label }} ({{ b.pct }}%)
+                                </span>
+                            </div>
+                            <div class="progress progress-fintech mb-2">
+                                <div
+                                    class="progress-bar progress-bar-{{ 'emerald' if b.status_class == 'success' else ('amber' if b.status_class == 'warning' else 'rose') }}"
+                                    style="width: {{ b.bar_pct }}%"
+                                ></div>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted-fintech tabular-nums">
+                                <span>{{ b.spent|inr }} spent</span>
+                                <span>Limit {{ b.limit|inr }}</span>
                             </div>
                         </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="sub-surface text-center py-4 px-3 my-auto">
+                    <i class="bi bi-sliders text-amber fs-3 mb-2 d-block"></i>
+                    <p class="fw-semibold text-white small mb-1">No monthly budgets configured</p>
+                    <p class="text-muted-fintech small mb-3">Set category limits to get early overspend alerts.</p>
+                    <a href="{{ url_for('planner') }}" class="btn btn-ghost btn-sm">Set Budgets</a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
 
-                        {% if transactions %}
-                            <div class="table-responsive">
-                                <table class="table table-dark-custom table-hover align-middle mb-0">
-                                    <thead>
-                                        <tr class="text-muted-custom small text-uppercase">
-                                            <th scope="col">Date</th>
-                                            <th scope="col">Description</th>
-                                            <th scope="col">Category</th>
-                                            <th scope="col">Type</th>
-                                            <th scope="col" class="text-end">Amount</th>
-                                            <th scope="col" class="text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for tx in transactions %}
-                                            <tr>
-                                                <td class="text-nowrap text-muted-custom small">
-                                                    {{ tx.transaction_date }}
-                                                </td>
-                                                <td class="fw-medium text-white">
-                                                    {{ tx.description }}
-                                                </td>
-                                                <td>
-                                                    <span class="badge category-badge rounded-pill px-2 py-1">
-                                                        {{ tx.category }}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    {% if tx.type == 'Income' %}
-                                                        <span class="badge bg-success-subtle text-success-emphasis rounded-pill">
-                                                            Income
-                                                        </span>
-                                                    {% else %}
-                                                        <span class="badge bg-danger-subtle text-danger-emphasis rounded-pill">
-                                                            Expense
-                                                        </span>
-                                                    {% endif %}
-                                                </td>
-                                                <td class="text-end text-nowrap fw-semibold {{ 'metric-income' if tx.type == 'Income' else 'metric-expense' }}">
-                                                    {{ '+₹' if tx.type == 'Income' else '-₹' }}{{ "{:,.2f}".format(tx.amount|float) }}
-                                                </td>
-                                                <td class="text-end">
-                                                    <form
-                                                        method="POST"
-                                                        action="{{ url_for('delete_transaction', tx_id=tx.transaction_id) }}"
-                                                        class="d-inline"
-                                                    >
-                                                        <button
-                                                            type="submit"
-                                                            class="btn btn-outline-danger btn-sm"
-                                                            aria-label="Delete transaction"
-                                                        >
-                                                            Delete
-                                                        </button>
-                                                    </form>
-                                                </td>
-                                            </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        {% else %}
-                            <div class="text-center py-5 px-3 border rounded-3" style="border-color: #334155 !important; background-color: #0f172a;">
-                                <p class="fw-semibold text-white mb-1">
-                                    {% if active_filter %}
-                                        No {{ active_filter.lower() }} transactions found.
-                                    {% else %}
-                                        No transactions recorded yet.
-                                    {% endif %}
-                                </p>
-                                <p class="text-muted-custom small mb-0">
-                                    {% if active_filter %}
-                                        Switch to All or add a new {{ active_filter.lower() }} entry using the form.
-                                    {% else %}
-                                        Use the Add Transaction form on the left to log your first income or expense.
-                                    {% endif %}
-                                </p>
-                            </div>
-                        {% endif %}
-                    </div>
+    <!-- Emergency Fund Snapshot -->
+    <div class="col-12 col-md-6 col-xl-3">
+        <div class="fintech-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h6 fw-bold text-white mb-0">Emergency Fund</h2>
+                    <small class="text-muted-fintech">{{ emergency_months }}-month runway</small>
+                </div>
+                <a href="{{ url_for('goals') }}" class="text-indigo small text-decoration-none fw-semibold card-header-action">Update &rarr;</a>
+            </div>
+
+            <div class="sub-surface p-3 mb-3">
+                <div class="d-flex justify-content-between align-items-baseline mb-2">
+                    <span class="h5 fw-bold text-sky tabular-nums mb-0">{{ emergency_pct }}%</span>
+                    <span class="small text-muted-fintech">funded</span>
+                </div>
+                <div class="progress progress-fintech mb-2">
+                    <div class="progress-bar progress-bar-sky" style="width: {{ emergency_pct }}%"></div>
+                </div>
+                <div class="small text-muted-fintech tabular-nums">
+                    Saved: <strong class="text-white">{{ emergency_saved|inr }}</strong><br>
+                    Target: <strong class="text-white">{{ emergency_target|inr }}</strong>
                 </div>
             </div>
-        </div>
-    </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-</html>
+            <div class="mt-auto small">
+                {% if emergency_gap > 0 %}
+                    <div class="text-muted-fintech tabular-nums mb-2">
+                        Gap remaining: <span class="text-amber fw-semibold">{{ emergency_gap|inr }}</span>
+                    </div>
+                {% else %}
+                    <div class="text-emerald fw-semibold mb-2">
+                        <i class="bi bi-shield-check me-1"></i>Fully funded!
+                    </div>
+                {% endif %}
+                {% if uses_fallback_baseline %}
+                    <a href="{{ url_for('profile') }}" class="text-indigo text-decoration-none small">
+                        Complete Financial Profile for exact target &rarr;
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Latest 5 Transactions -->
+    <div class="col-12 col-xl-5">
+        <div class="fintech-card p-3 p-md-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h6 fw-bold text-white mb-0">Latest Transactions</h2>
+                    <small class="text-muted-fintech">Most recent 5 entries</small>
+                </div>
+                <a href="{{ url_for('transactions') }}" class="text-indigo small text-decoration-none fw-semibold card-header-action">
+                    View All &rarr;
+                </a>
+            </div>
+
+            {% if recent_transactions %}
+                <div class="table-responsive">
+                    <table class="table table-fintech table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Description</th>
+                                <th>Category</th>
+                                <th class="text-end">Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tx in recent_transactions %}
+                                <tr>
+                                    <td>
+                                        <div class="fw-medium text-white small">{{ tx.description }}</div>
+                                        <div class="text-muted-fintech" style="font-size: 0.72rem;">{{ tx.transaction_date }}</div>
+                                    </td>
+                                    <td>
+                                        <span class="category-chip">{{ tx.category }}</span>
+                                    </td>
+                                    <td class="text-end text-nowrap fw-semibold small tabular-nums {{ 'text-emerald' if tx.type == 'Income' else 'text-rose' }}">
+                                        {{ '+' if tx.type == 'Income' else '-' }}{{ tx.amount|inr }}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="sub-surface text-center py-4 px-3 my-auto">
+                    <i class="bi bi-receipt text-sky fs-3 mb-2 d-block"></i>
+                    <p class="fw-semibold text-white small mb-1">No transactions recorded yet</p>
+                    <p class="text-muted-fintech small mb-3">Add an entry or import a CSV to populate your ledger.</p>
+                    <button type="button" class="btn btn-indigo btn-sm" data-bs-toggle="modal" data-bs-target="#addTransactionModal">
+                        + Add Transaction
+                    </button>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    const doughnutLabels = {{ doughnut_labels | tojson }};
+    const doughnutValues = {{ doughnut_values | tojson }};
+    const trendLabels = {{ trend_labels | tojson }};
+    const trendIncome = {{ trend_income | tojson }};
+    const trendExpense = {{ trend_expense | tojson }};
+
+    const chartColors = ['#6366F1', '#38BDF8', '#10B981', '#F59E0B', '#F43F5E', '#A855F7', '#14B8A6', '#FB7185'];
+
+    const doughnutCanvas = document.getElementById('categoryDoughnutChart');
+    if (doughnutCanvas && doughnutValues.length > 0) {
+        new Chart(doughnutCanvas, {
+            type: 'doughnut',
+            data: {
+                labels: doughnutLabels,
+                datasets: [{
+                    data: doughnutValues,
+                    backgroundColor: chartColors.slice(0, doughnutLabels.length),
+                    borderColor: '#111A2E',
+                    borderWidth: 3,
+                    hoverOffset: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '72%',
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                const val = Number(ctx.raw || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+                                return ` ${ctx.label}: ₹${val}`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    const trendCanvas = document.getElementById('monthlyTrendChart');
+    if (trendCanvas) {
+        new Chart(trendCanvas, {
+            type: 'bar',
+            data: {
+                labels: trendLabels,
+                datasets: [
+                    {
+                        label: 'Income',
+                        data: trendIncome,
+                        backgroundColor: 'rgba(16, 185, 129, 0.75)',
+                        borderColor: '#10B981',
+                        borderWidth: 1,
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Expenses',
+                        data: trendExpense,
+                        backgroundColor: 'rgba(244, 63, 94, 0.75)',
+                        borderColor: '#F43F5E',
+                        borderWidth: 1,
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: '#94A3B8', font: { size: 11 } }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                        ticks: {
+                            color: '#94A3B8',
+                            font: { size: 11 },
+                            callback: function (value) {
+                                return '₹' + Number(value).toLocaleString('en-IN');
+                            }
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        labels: {
+                            color: '#CBD5E1',
+                            usePointStyle: true,
+                            boxWidth: 8,
+                            boxHeight: 8,
+                            padding: 18,
+                            font: { size: 12 }
+                        }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                const val = Number(ctx.raw || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+                                return ` ${ctx.dataset.label}: ₹${val}`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}

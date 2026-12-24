@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Top Summary & CSV Actions -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge badge-indigo-soft rounded-pill px-3 py-2 tabular-nums">
+            {{ transactions|length }} Transaction(s)
+        </span>
+        <span class="badge badge-emerald-soft rounded-pill px-3 py-2 tabular-nums">
+            Income: {{ filtered_income|inr }}
+        </span>
+        <span class="badge badge-rose-soft rounded-pill px-3 py-2 tabular-nums">
+            Expenses: {{ filtered_expense|inr }}
+        </span>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('download_sample_csv') }}" class="btn btn-ghost btn-sm d-inline-flex align-items-center gap-2">
+            <i class="bi bi-download"></i>
+            <span>Sample CSV</span>
+        </a>
+        <button type="button" class="btn btn-ghost btn-sm d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#csvUploadModal">
+            <i class="bi bi-filetype-csv text-sky"></i>
+            <span>Bulk CSV Upload</span>
+        </button>
+    </div>
+</div>
+
+<!-- Filter Bar -->
+<div class="fintech-card p-3 p-md-4 mb-4">
+    <form method="GET" action="{{ url_for('transactions') }}" class="row g-3 align-items-end">
+        <div class="col-12 col-md-3">
+            <label for="q" class="form-label small fw-semibold text-muted-fintech">Search</label>
+            <div class="input-group">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control" id="q" name="q" value="{{ q }}" placeholder="Description or category...">
+            </div>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label for="type" class="form-label small fw-semibold text-muted-fintech">Type</label>
+            <select class="form-select" id="type" name="type">
+                <option value="" {{ 'selected' if not type_filter }}>All Types</option>
+                <option value="Expense" {{ 'selected' if type_filter == 'Expense' }}>Expense</option>
+                <option value="Income" {{ 'selected' if type_filter == 'Income' }}>Income</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label for="category" class="form-label small fw-semibold text-muted-fintech">Category</label>
+            <select class="form-select" id="category" name="category">
+                <option value="" {{ 'selected' if not category_filter }}>All Categories</option>
+                {% for cat in nav_categories %}
+                    <option value="{{ cat }}" {{ 'selected' if category_filter == cat }}>{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label for="start_date" class="form-label small fw-semibold text-muted-fintech">From</label>
+            <input type="date" class="form-control" id="start_date" name="start_date" value="{{ start_date }}">
+        </div>
+
+        <div class="col-6 col-md-2">
+            <label for="end_date" class="form-label small fw-semibold text-muted-fintech">To</label>
+            <input type="date" class="form-control" id="end_date" name="end_date" value="{{ end_date }}">
+        </div>
+
+        <div class="col-12 col-md-1 d-flex gap-2">
+            <button type="submit" class="btn btn-indigo w-100" title="Apply filters">
+                <i class="bi bi-funnel"></i>
+            </button>
+            <a href="{{ url_for('transactions') }}" class="btn btn-ghost" title="Reset filters">
+                <i class="bi bi-x-lg"></i>
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Transactions Table -->
+<div class="fintech-card p-3 p-md-4">
+    {% if transactions %}
+        <div class="table-responsive">
+            <table class="table table-fintech table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Description</th>
+                        <th>Category</th>
+                        <th>Type</th>
+                        <th class="text-end">Amount</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for tx in transactions %}
+                        <tr>
+                            <td class="text-nowrap small text-muted-fintech tabular-nums">{{ tx.transaction_date }}</td>
+                            <td class="fw-medium text-white">{{ tx.description }}</td>
+                            <td>
+                                <span class="category-chip">{{ tx.category }}</span>
+                            </td>
+                            <td>
+                                {% if tx.type == 'Income' %}
+                                    <span class="badge badge-emerald-soft rounded-pill">Income</span>
+                                {% else %}
+                                    <span class="badge badge-rose-soft rounded-pill">Expense</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end text-nowrap fw-semibold tabular-nums {{ 'text-emerald' if tx.type == 'Income' else 'text-rose' }}">
+                                {{ '+' if tx.type == 'Income' else '-' }}{{ tx.amount|inr }}
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <button
+                                    type="button"
+                                    class="btn btn-ghost btn-sm me-1 edit-tx-btn"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editTransactionModal"
+                                    data-id="{{ tx.transaction_id }}"
+                                    data-type="{{ tx.type }}"
+                                    data-category="{{ tx.category }}"
+                                    data-amount="{{ '%.2f'|format(tx.amount|float) }}"
+                                    data-description="{{ tx.description }}"
+                                    data-date="{{ tx.transaction_date }}"
+                                    title="Edit transaction"
+                                >
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <form
+                                    method="POST"
+                                    action="{{ url_for('delete_transaction', tx_id=tx.transaction_id) }}"
+                                    class="d-inline"
+                                >
+                                    <input type="hidden" name="next" value="{{ request.full_path if request.query_string else request.path }}">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete transaction">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="sub-surface text-center py-5 px-3">
+            <i class="bi bi-receipt-cutoff text-indigo fs-1 mb-2 d-block"></i>
+            <p class="fw-semibold text-white mb-1">No matching transactions found</p>
+            <p class="text-muted-fintech small mb-3">
+                Try clearing your filters, adding a new transaction, or uploading a CSV file.
+            </p>
+            <div class="d-flex justify-content-center gap-2">
+                <button type="button" class="btn btn-indigo btn-sm" data-bs-toggle="modal" data-bs-target="#addTransactionModal">
+                    <i class="bi bi-plus-lg me-1"></i>Add Transaction
+                </button>
+                <a href="{{ url_for('transactions') }}" class="btn btn-ghost btn-sm">Clear Filters</a>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Edit Transaction Modal -->
+<div class="modal fade" id="editTransactionModal" tabindex="-1" aria-labelledby="editTransactionModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4">
+            <div class="modal-header">
+                <h2 class="modal-title h5 fw-bold" id="editTransactionModalLabel">
+                    <i class="bi bi-pencil-square text-indigo me-2"></i>Edit Transaction
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" id="editTransactionForm" action="">
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="edit_tx_type" class="form-label small fw-semibold">Type</label>
+                            <select class="form-select" id="edit_tx_type" name="type" required>
+                                <option value="Expense">Expense</option>
+                                <option value="Income">Income</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="edit_tx_date" class="form-label small fw-semibold">Date</label>
+                            <input type="date" class="form-control" id="edit_tx_date" name="transaction_date" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="edit_tx_category" class="form-label small fw-semibold">Category</label>
+                            <select class="form-select" id="edit_tx_category" name="category" required>
+                                {% for cat in nav_categories %}
+                                    <option value="{{ cat }}">{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="edit_tx_amount" class="form-label small fw-semibold">Amount (&#8377;)</label>
+                            <div class="input-group">
+                                <span class="input-group-text">&#8377;</span>
+                                <input type="number" class="form-control tabular-nums" id="edit_tx_amount" name="amount" step="0.01" min="0.01" required>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label for="edit_tx_desc" class="form-label small fw-semibold">Description</label>
+                            <input type="text" class="form-control" id="edit_tx_desc" name="description" maxlength="255" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-indigo px-4">Update Transaction</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- CSV Bulk Upload Modal -->
+<div class="modal fade" id="csvUploadModal" tabindex="-1" aria-labelledby="csvUploadModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4">
+            <div class="modal-header">
+                <h2 class="modal-title h5 fw-bold" id="csvUploadModalLabel">
+                    <i class="bi bi-filetype-csv text-sky me-2"></i>Bulk CSV Import
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" action="{{ url_for('upload_csv') }}" enctype="multipart/form-data">
+                <div class="modal-body">
+                    <p class="small text-muted-fintech mb-3">
+                        Upload a <code>.csv</code> file with columns:
+                        <strong class="text-white">date, type, category, description, amount</strong>
+                        (dates in <code>YYYY-MM-DD</code>).
+                    </p>
+                    <div class="mb-3">
+                        <label for="csv_file" class="form-label small fw-semibold">Select CSV File</label>
+                        <input type="file" class="form-control" id="csv_file" name="csv_file" accept=".csv" required>
+                    </div>
+                    <a href="{{ url_for('download_sample_csv') }}" class="text-indigo small text-decoration-none fw-semibold">
+                        <i class="bi bi-download me-1"></i>Download sample CSV template
+                    </a>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-indigo px-4">Import Transactions</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.querySelectorAll('.edit-tx-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const txId = btn.getAttribute('data-id');
+            document.getElementById('editTransactionForm').action = `/edit_transaction/${txId}`;
+            document.getElementById('edit_tx_type').value = btn.getAttribute('data-type');
+            document.getElementById('edit_tx_category').value = btn.getAttribute('data-category');
+            document.getElementById('edit_tx_amount').value = btn.getAttribute('data-amount');
+            document.getElementById('edit_tx_desc').value = btn.getAttribute('data-description');
+            document.getElementById('edit_tx_date').value = btn.getAttribute('data-date');
+        });
+    });
+</script>
+{% endblock %}

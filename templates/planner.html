@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Month Selector Bar -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h2 class="h6 fw-bold text-white mb-0">Personalized Salary Allocation &amp; Budgets</h2>
+        <small class="text-muted-fintech">Tailored from your rent, EMIs, fixed bills, dependants, and goals</small>
+    </div>
+
+    <form method="GET" action="{{ url_for('planner') }}" class="d-flex align-items-center gap-2">
+        <label for="month" class="small text-muted-fintech fw-semibold mb-0">Month:</label>
+        <input type="month" class="form-control form-control-sm" id="month" name="month" value="{{ selected_month }}">
+        <button type="submit" class="btn btn-indigo btn-sm px-3">Load</button>
+    </form>
+</div>
+
+<!-- Section 1: Personalized Salary Allocation Planner -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-5">
+        <div class="fintech-card p-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div>
+                    <h3 class="h6 fw-bold text-white mb-0">Recommended Monthly Plan</h3>
+                    <small class="text-muted-fintech">Profile income: <span class="tabular-nums text-white">{{ allocation.profile_income|inr }}</span></small>
+                </div>
+                <a href="{{ url_for('profile') }}" class="btn btn-ghost btn-sm">Edit Profile</a>
+            </div>
+
+            {% if allocation.profile_income > 0 %}
+                <div class="d-flex flex-column gap-2">
+                    <div class="sub-surface p-3 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-semibold small text-white">Essentials</div>
+                            <small class="text-muted-fintech tabular-nums">
+                                Fixed {{ allocation.fixed_essentials|inr }} + Living {{ allocation.living_allowance|inr }}
+                            </small>
+                        </div>
+                        <span class="fw-bold text-sky tabular-nums">{{ allocation.recommended_essentials|inr }}</span>
+                    </div>
+
+                    <div class="sub-surface p-3 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-semibold small text-white">Emergency Fund</div>
+                            <small class="text-muted-fintech tabular-nums">
+                                Gap remaining: {{ allocation.emergency_gap|inr }}
+                            </small>
+                        </div>
+                        <span class="fw-bold text-amber tabular-nums">{{ allocation.recommended_emergency|inr }}</span>
+                    </div>
+
+                    <div class="sub-surface p-3 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-semibold small text-white">Goals &amp; Savings</div>
+                            <small class="text-muted-fintech">Aligned with active goal deadlines</small>
+                        </div>
+                        <span class="fw-bold text-emerald tabular-nums">{{ allocation.recommended_goals|inr }}</span>
+                    </div>
+
+                    <div class="sub-surface p-3 d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="fw-semibold small text-white">Personal / Wants</div>
+                            <small class="text-muted-fintech">Shopping, dining, entertainment</small>
+                        </div>
+                        <span class="fw-bold text-indigo tabular-nums">{{ allocation.recommended_wants|inr }}</span>
+                    </div>
+                </div>
+            {% else %}
+                <div class="sub-surface text-center py-4 px-3 my-auto">
+                    <i class="bi bi-person-vcard text-indigo fs-2 mb-2 d-block"></i>
+                    <p class="fw-semibold text-white small mb-1">Complete your Financial Profile</p>
+                    <p class="text-muted-fintech small mb-3">
+                        Add your monthly salary, fixed bills, and dependants to compute your tailored allocation plan.
+                    </p>
+                    <a href="{{ url_for('profile') }}" class="btn btn-indigo btn-sm">Setup Financial Profile</a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-7">
+        <div class="fintech-card p-4 h-100 d-flex flex-column">
+            <div class="mb-3">
+                <h3 class="h6 fw-bold text-white mb-0">Recommended vs. Actual Spending ({{ month_label }})</h3>
+                <small class="text-muted-fintech">
+                    Actual Essentials &amp; Wants use logged expenses; Emergency &amp; Goals show remaining monthly savings capacity.
+                </small>
+            </div>
+            <div style="height: 290px;" class="flex-grow-1">
+                <canvas id="allocationChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Section 2: Category Budgets -->
+<div class="row g-4 align-items-start">
+    <div class="col-12 col-lg-4">
+        <div class="fintech-card p-4">
+            <h3 class="h6 fw-bold text-white mb-3">Set Category Budget ({{ month_label }})</h3>
+            <form method="POST" action="{{ url_for('save_budget') }}">
+                <input type="hidden" name="month_year" value="{{ selected_month }}">
+
+                <div class="mb-3">
+                    <label for="budget_category" class="form-label small fw-semibold">Category</label>
+                    <select class="form-select" id="budget_category" name="category" required>
+                        {% for cat in budget_categories %}
+                            <option value="{{ cat }}">{{ cat }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="mb-4">
+                    <label for="monthly_limit" class="form-label small fw-semibold">Monthly Limit (&#8377;)</label>
+                    <div class="input-group">
+                        <span class="input-group-text">&#8377;</span>
+                        <input type="number" class="form-control tabular-nums" id="monthly_limit" name="monthly_limit" placeholder="e.g. 8000" step="0.01" min="1" required>
+                    </div>
+                </div>
+
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-indigo">Save Budget Limit</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-8">
+        <div class="fintech-card p-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h3 class="h6 fw-bold text-white mb-0">Category Budgets ({{ month_label }})</h3>
+                    <small class="text-muted-fintech tabular-nums">
+                        Total Budgeted: <strong class="text-white">{{ total_budgeted|inr }}</strong> &middot;
+                        Spent: <strong class="text-white">{{ total_budget_spent|inr }}</strong>
+                    </small>
+                </div>
+            </div>
+
+            {% if budgets %}
+                <div class="d-flex flex-column gap-3">
+                    {% for b in budgets %}
+                        <div class="sub-surface p-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-semibold text-white">{{ b.category }}</span>
+                                    <span class="badge badge-{{ 'emerald' if b.status_class == 'success' else ('amber' if b.status_class == 'warning' else 'rose') }}-soft rounded-pill">
+                                        {{ b.status_label }} &middot; {{ b.pct }}%
+                                    </span>
+                                </div>
+                                <form method="POST" action="{{ url_for('delete_budget', budget_id=b.budget_id) }}" class="d-inline">
+                                    <input type="hidden" name="month_year" value="{{ selected_month }}">
+                                    <button type="submit" class="btn btn-ghost btn-sm text-rose" title="Delete budget">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+
+                            <div class="progress progress-fintech mb-2">
+                                <div
+                                    class="progress-bar progress-bar-{{ 'emerald' if b.status_class == 'success' else ('amber' if b.status_class == 'warning' else 'rose') }}"
+                                    style="width: {{ b.bar_pct }}%"
+                                ></div>
+                            </div>
+
+                            <div class="d-flex justify-content-between small text-muted-fintech tabular-nums">
+                                <span>Spent: <strong class="text-white">{{ b.spent|inr }}</strong> / {{ b.monthly_limit|inr }}</span>
+                                {% if b.remaining >= 0 %}
+                                    <span class="text-emerald">{{ b.remaining|inr }} remaining</span>
+                                {% else %}
+                                    <span class="text-rose">{{ (b.remaining * -1)|inr }} over budget</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="sub-surface text-center py-5 px-3">
+                    <i class="bi bi-pie-chart text-indigo fs-2 mb-2 d-block"></i>
+                    <p class="fw-semibold text-white small mb-1">No budgets set for {{ month_label }}</p>
+                    <p class="text-muted-fintech small mb-0">
+                        Use the form on the left to assign monthly limits to your spending categories.
+                    </p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    const recSeries = {{ recommended_series | tojson }};
+    const actSeries = {{ actual_series | tojson }};
+
+    const allocCanvas = document.getElementById('allocationChart');
+    if (allocCanvas) {
+        new Chart(allocCanvas, {
+            type: 'bar',
+            data: {
+                labels: ['Essentials', 'Emergency Fund', 'Goals & Savings', 'Personal / Wants'],
+                datasets: [
+                    {
+                        label: 'Recommended Plan',
+                        data: recSeries,
+                        backgroundColor: 'rgba(99, 102, 241, 0.78)',
+                        borderColor: '#6366F1',
+                        borderWidth: 1,
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'Actual This Month',
+                        data: actSeries,
+                        backgroundColor: 'rgba(56, 189, 248, 0.78)',
+                        borderColor: '#38BDF8',
+                        borderWidth: 1,
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: '#CBD5E1', font: { size: 11 } }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                        ticks: {
+                            color: '#94A3B8',
+                            font: { size: 11 },
+                            callback: function (val) {
+                                return '₹' + Number(val).toLocaleString('en-IN');
+                            }
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        labels: { color: '#CBD5E1', usePointStyle: true, boxWidth: 8 }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function (ctx) {
+                                const val = Number(ctx.raw || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 });
+                                return ` ${ctx.dataset.label}: ₹${val}`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row g-4 align-items-start">
+    <!-- Left: Financial Profile Form -->
+    <div class="col-12 col-lg-7">
+        <div class="fintech-card p-4">
+            <div class="mb-4">
+                <h2 class="h5 fw-bold text-white mb-1">Personal &amp; Household Financial Profile</h2>
+                <p class="text-muted-fintech small mb-0">
+                    Your profile powers personalized salary allocations, Safe-to-Spend limits, and your Emergency Fund target.
+                </p>
+            </div>
+
+            <form method="POST" action="{{ url_for('profile') }}">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="full_name" class="form-label small fw-semibold">Full Name</label>
+                        <input type="text" class="form-control" id="full_name" name="full_name" value="{{ profile.full_name }}" maxlength="100" required>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="monthly_income" class="form-label small fw-semibold">Monthly Salary (&#8377;)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">&#8377;</span>
+                            <input type="number" class="form-control tabular-nums" id="monthly_income" name="monthly_income" step="0.01" min="0" value="{{ '%.2f'|format(profile.monthly_income) }}" required>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label for="other_income" class="form-label small fw-semibold">Other Fixed Income (&#8377;)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">&#8377;</span>
+                            <input type="number" class="form-control tabular-nums" id="other_income" name="other_income" step="0.01" min="0" value="{{ '%.2f'|format(profile.other_income) }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="rent" class="form-label small fw-semibold">Monthly Rent (&#8377;)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">&#8377;</span>
+                            <input type="number" class="form-control tabular-nums" id="rent" name="rent" step="0.01" min="0" value="{{ '%.2f'|format(profile.rent) }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="emis" class="form-label small fw-semibold">Monthly EMIs (&#8377;)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">&#8377;</span>
+                            <input type="number" class="form-control tabular-nums" id="emis" name="emis" step="0.01" min="0" value="{{ '%.2f'|format(profile.emis) }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="fixed_bills" class="form-label small fw-semibold">Fixed Bills (&#8377;)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">&#8377;</span>
+                            <input type="number" class="form-control tabular-nums" id="fixed_bills" name="fixed_bills" step="0.01" min="0" value="{{ '%.2f'|format(profile.fixed_bills) }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="dependants" class="form-label small fw-semibold">Dependants</label>
+                        <input type="number" class="form-control tabular-nums" id="dependants" name="dependants" min="0" max="20" value="{{ profile.dependants }}">
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="current_savings" class="form-label small fw-semibold">Current Emergency Savings (&#8377;)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">&#8377;</span>
+                            <input type="number" class="form-control tabular-nums" id="current_savings" name="current_savings" step="0.01" min="0" value="{{ '%.2f'|format(profile.current_savings) }}">
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label for="emergency_months" class="form-label small fw-semibold">Emergency Runway</label>
+                        <select class="form-select" id="emergency_months" name="emergency_months">
+                            {% for m in [3, 6, 9, 12] %}
+                                <option value="{{ m }}" {{ 'selected' if profile.emergency_months == m }}>{{ m }} Months</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mt-4 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-indigo px-4 py-2">
+                        <i class="bi bi-check2-circle me-1"></i>Save Financial Profile
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right: Live Income & Commitment Breakdown -->
+    <div class="col-12 col-lg-5">
+        <div class="fintech-card p-4 mb-4">
+            <h2 class="h6 fw-bold text-white mb-3">Monthly Capacity Breakdown</h2>
+
+            <div class="sub-surface p-3 mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted-fintech small">Total Profile Income</span>
+                    <span class="fw-bold text-emerald tabular-nums">{{ total_income|inr }}</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="text-muted-fintech small">Fixed Commitments (Rent + EMIs + Bills)</span>
+                    <span class="fw-bold text-rose tabular-nums">-{{ fixed_commitments|inr }}</span>
+                </div>
+                <hr class="my-2" style="border-color: var(--border-subtle);">
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold text-white small">Disposable Income</span>
+                    <span class="h5 fw-bold mb-0 tabular-nums {{ 'text-rose' if disposable_income < 0 else 'text-sky' }}">
+                        {{ disposable_income|inr }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="sub-surface p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="small fw-semibold text-white">Estimated Household Living Allowance</span>
+                    <span class="small fw-semibold text-indigo tabular-nums">{{ allocation.living_allowance|inr }}</span>
+                </div>
+                <p class="text-muted-fintech small mb-2">
+                    Adjusted for <strong class="text-white">{{ profile.dependants }}</strong> dependant(s) across food, utilities, and commuting.
+                </p>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top" style="border-color: var(--border-subtle) !important;">
+                    <span class="small text-muted-fintech">Target Emergency Fund ({{ profile.emergency_months }} mo)</span>
+                    <span class="fw-bold text-white small tabular-nums">{{ allocation.emergency_target|inr }}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="fintech-card p-4">
+            <h2 class="h6 fw-bold text-white mb-2">Next Step</h2>
+            <p class="text-muted-fintech small mb-3">
+                Review your personalized allocation buckets and set category limits on the Planner page.
+            </p>
+            <a href="{{ url_for('planner') }}" class="btn btn-ghost btn-sm w-100">
+                Open Planner &amp; Budgets <i class="bi bi-arrow-right ms-1"></i>
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

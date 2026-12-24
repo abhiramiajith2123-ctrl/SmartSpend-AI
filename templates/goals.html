@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Dedicated Emergency Fund Card -->
+<div class="fintech-card p-4 mb-4">
+    <div class="row g-4 align-items-center">
+        <div class="col-12 col-lg-7">
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <span class="kpi-icon-badge badge-sky-soft">
+                    <i class="bi bi-shield-check"></i>
+                </span>
+                <div>
+                    <h2 class="h5 fw-bold text-white mb-0">Emergency Fund Runway</h2>
+                    <small class="text-muted-fintech">
+                        Auto-computed for {{ profile.emergency_months }} months of essential expenses
+                    </small>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+                <div class="h4 fw-bold text-sky tabular-nums mb-0">
+                    {{ emergency_saved|inr }}
+                    <span class="small fw-normal text-muted-fintech">of {{ emergency_target|inr }}</span>
+                </div>
+                <span class="badge {{ 'badge-emerald-soft' if emergency_gap <= 0 else 'badge-sky-soft' }} rounded-pill tabular-nums">
+                    {{ emergency_pct }}% Funded
+                </span>
+            </div>
+
+            <div class="progress progress-fintech mb-2" style="height: 10px;">
+                <div class="progress-bar progress-bar-sky" style="width: {{ emergency_pct }}%"></div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between small text-muted-fintech tabular-nums">
+                {% if emergency_gap > 0 %}
+                    <span>Remaining gap: <strong class="text-amber">{{ emergency_gap|inr }}</strong></span>
+                {% else %}
+                    <span class="text-emerald fw-semibold">Target achieved! Your safety net is fully funded.</span>
+                {% endif %}
+                {% if allocation.uses_fallback_baseline %}
+                    <span>
+                        <i class="bi bi-info-circle text-amber me-1"></i>
+                        Using &#8377;15,000/mo baseline — <a href="{{ url_for('profile') }}" class="text-indigo">fill Financial Profile</a>
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-5">
+            <div class="sub-surface p-3">
+                <div class="small fw-semibold text-white mb-2">Quick Contribution</div>
+                <form method="POST" action="{{ url_for('update_emergency_fund') }}" class="d-flex gap-2 mb-2">
+                    <input type="hidden" name="action" value="add">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">&#8377;</span>
+                        <input type="number" class="form-control tabular-nums" name="amount" placeholder="Add amount" step="0.01" min="1" required>
+                    </div>
+                    <button type="submit" class="btn btn-indigo btn-sm text-nowrap px-3">+ Add</button>
+                </form>
+
+                <form method="POST" action="{{ url_for('update_emergency_fund') }}" class="d-flex gap-2">
+                    <input type="hidden" name="action" value="set">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Set &#8377;</span>
+                        <input type="number" class="form-control tabular-nums" name="amount" placeholder="Exact balance" step="0.01" min="0" value="{{ '%.2f'|format(emergency_saved) }}" required>
+                    </div>
+                    <button type="submit" class="btn btn-ghost btn-sm text-nowrap px-3">Update</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Savings Goals CRUD -->
+<div class="row g-4 align-items-start">
+    <div class="col-12 col-lg-4">
+        <div class="fintech-card p-4">
+            <h2 class="h6 fw-bold text-white mb-3">Create Savings Goal</h2>
+            <form method="POST" action="{{ url_for('add_goal') }}">
+                <div class="mb-3">
+                    <label for="goal_name" class="form-label small fw-semibold">Goal Name</label>
+                    <input type="text" class="form-control" id="goal_name" name="goal_name" placeholder="e.g. New Laptop, Goa Trip" maxlength="100" required>
+                </div>
+
+                <div class="mb-3">
+                    <label for="target_amount" class="form-label small fw-semibold">Target Amount (&#8377;)</label>
+                    <div class="input-group">
+                        <span class="input-group-text">&#8377;</span>
+                        <input type="number" class="form-control tabular-nums" id="target_amount" name="target_amount" step="0.01" min="1" placeholder="80000" required>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="saved_amount" class="form-label small fw-semibold">Initial Saved Amount (&#8377;)</label>
+                    <div class="input-group">
+                        <span class="input-group-text">&#8377;</span>
+                        <input type="number" class="form-control tabular-nums" id="saved_amount" name="saved_amount" step="0.01" min="0" value="0">
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label for="deadline" class="form-label small fw-semibold">Target Deadline</label>
+                    <input type="date" class="form-control" id="deadline" name="deadline" value="{{ today_iso }}" required>
+                </div>
+
+                <div class="d-grid">
+                    <button type="submit" class="btn btn-indigo">Create Goal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-8">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="h6 fw-bold text-white mb-0">Your Savings Goals</h2>
+            <span class="badge badge-indigo-soft rounded-pill">{{ goals|length }} Goal(s)</span>
+        </div>
+
+        {% if goals %}
+            <div class="row g-3">
+                {% for g in goals %}
+                    <div class="col-12 col-md-6">
+                        <div class="fintech-card p-4 h-100 d-flex flex-column">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <h3 class="h6 fw-bold text-white mb-1">{{ g.goal_name }}</h3>
+                                    <small class="text-muted-fintech">
+                                        Deadline: {{ g.deadline }}
+                                        {% if g.is_overdue %}
+                                            <span class="text-rose fw-semibold">(Overdue)</span>
+                                        {% endif %}
+                                    </small>
+                                </div>
+                                <span class="badge {{ 'badge-emerald-soft' if g.status == 'Completed' else 'badge-indigo-soft' }} rounded-pill">
+                                    {{ g.status }}
+                                </span>
+                            </div>
+
+                            <div class="my-2">
+                                <div class="d-flex justify-content-between small mb-1 tabular-nums">
+                                    <span class="text-white fw-semibold">{{ g.saved_amount|inr }}</span>
+                                    <span class="text-muted-fintech">Target {{ g.target_amount|inr }} ({{ g.progress_pct }}%)</span>
+                                </div>
+                                <div class="progress progress-fintech">
+                                    <div
+                                        class="progress-bar {{ 'progress-bar-emerald' if g.status == 'Completed' else 'progress-bar-indigo' }}"
+                                        style="width: {{ g.progress_pct }}%"
+                                    ></div>
+                                </div>
+                            </div>
+
+                            {% if g.status != 'Completed' %}
+                                <div class="small text-muted-fintech mb-3 tabular-nums">
+                                    Need <strong class="text-sky">{{ g.monthly_needed|inr }}/mo</strong> over {{ g.months_remaining }} mo(s)
+                                </div>
+
+                                <form method="POST" action="{{ url_for('contribute_goal', goal_id=g.goal_id) }}" class="d-flex gap-2 mb-3">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text">&#8377;</span>
+                                        <input type="number" class="form-control tabular-nums" name="contribution_amount" placeholder="Contribute" step="0.01" min="1" required>
+                                    </div>
+                                    <button type="submit" class="btn btn-indigo btn-sm text-nowrap">Add</button>
+                                </form>
+                            {% else %}
+                                <div class="small text-emerald fw-semibold mb-3">
+                                    <i class="bi bi-check-circle-fill me-1"></i>Goal Completed!
+                                </div>
+                            {% endif %}
+
+                            <div class="mt-auto d-flex justify-content-end gap-2 pt-2 border-top" style="border-color: var(--border-subtle) !important;">
+                                <button
+                                    type="button"
+                                    class="btn btn-ghost btn-sm edit-goal-btn"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editGoalModal"
+                                    data-id="{{ g.goal_id }}"
+                                    data-name="{{ g.goal_name }}"
+                                    data-target="{{ '%.2f'|format(g.target_amount) }}"
+                                    data-saved="{{ '%.2f'|format(g.saved_amount) }}"
+                                    data-deadline="{{ g.deadline }}"
+                                >
+                                    <i class="bi bi-pencil me-1"></i>Edit
+                                </button>
+                                <form method="POST" action="{{ url_for('delete_goal', goal_id=g.goal_id) }}" class="d-inline">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="fintech-card p-5 text-center">
+                <i class="bi bi-bullseye text-indigo fs-1 mb-2 d-block"></i>
+                <p class="fw-semibold text-white mb-1">No savings goals yet</p>
+                <p class="text-muted-fintech small mb-0">
+                    Create a target using the form on the left to track monthly progress toward milestones.
+                </p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Edit Goal Modal -->
+<div class="modal fade" id="editGoalModal" tabindex="-1" aria-labelledby="editGoalModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4">
+            <div class="modal-header">
+                <h2 class="modal-title h5 fw-bold" id="editGoalModalLabel">Edit Savings Goal</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" id="editGoalForm" action="">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="edit_goal_name" class="form-label small fw-semibold">Goal Name</label>
+                        <input type="text" class="form-control" id="edit_goal_name" name="goal_name" maxlength="100" required>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="edit_goal_target" class="form-label small fw-semibold">Target Amount (&#8377;)</label>
+                            <input type="number" class="form-control tabular-nums" id="edit_goal_target" name="target_amount" step="0.01" min="1" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="edit_goal_saved" class="form-label small fw-semibold">Saved Amount (&#8377;)</label>
+                            <input type="number" class="form-control tabular-nums" id="edit_goal_saved" name="saved_amount" step="0.01" min="0" required>
+                        </div>
+                        <div class="col-12">
+                            <label for="edit_goal_deadline" class="form-label small fw-semibold">Target Deadline</label>
+                            <input type="date" class="form-control" id="edit_goal_deadline" name="deadline" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-indigo px-4">Update Goal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.querySelectorAll('.edit-goal-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const goalId = btn.getAttribute('data-id');
+            document.getElementById('editGoalForm').action = `/goals/edit/${goalId}`;
+            document.getElementById('edit_goal_name').value = btn.getAttribute('data-name');
+            document.getElementById('edit_goal_target').value = btn.getAttribute('data-target');
+            document.getElementById('edit_goal_saved').value = btn.getAttribute('data-saved');
+            document.getElementById('edit_goal_deadline').value = btn.getAttribute('data-deadline');
+        });
+    });
+</script>
+{% endblock %}
