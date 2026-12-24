@@ -1,0 +1,397 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row g-4 align-items-start">
+    <!-- Left: Interactive Controls -->
+    <div class="col-12 col-lg-5">
+        <div class="fintech-card p-4">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h5 fw-bold text-white mb-0">Scenario Controls</h2>
+                    <small class="text-muted-fintech">Adjust sliders for instant financial impact</small>
+                </div>
+                <button type="button" id="resetSimBtn" class="btn btn-ghost btn-sm card-header-action">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset to Baseline
+                </button>
+            </div>
+
+            <!-- Baseline Summary Pill -->
+            <div class="sub-surface p-3 mb-4 small tabular-nums">
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted-fintech">Baseline Monthly Income</span>
+                    <strong class="text-emerald">{{ total_monthly_income|inr }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted-fintech">Baseline Monthly Expense</span>
+                    <strong class="text-rose">{{ total_monthly_expense|inr }}</strong>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted-fintech">Current Savings</span>
+                    <strong class="text-sky">{{ profile.current_savings|inr }}</strong>
+                </div>
+            </div>
+
+            <!-- 1. Discretionary Change -->
+            <div class="mb-4">
+                <div class="d-flex justify-content-between align-items-center small mb-1">
+                    <label for="sliderDiscretionary" class="fw-semibold text-white">Discretionary Spend Change</label>
+                    <span id="valDiscretionary" class="fw-bold text-sky tabular-nums">&#8377;0</span>
+                </div>
+                <input type="range" class="form-range" id="sliderDiscretionary" min="-20000" max="20000" step="500" value="0">
+                <div class="d-flex justify-content-between text-muted-fintech" style="font-size: 0.72rem;">
+                    <span>-&#8377;20,000 (Cut)</span>
+                    <span>+&#8377;20,000 (Increase)</span>
+                </div>
+            </div>
+
+            <!-- 2. Additional Income Change -->
+            <div class="mb-4">
+                <div class="d-flex justify-content-between align-items-center small mb-1">
+                    <label for="sliderIncome" class="fw-semibold text-white">Additional Income Change</label>
+                    <span id="valIncome" class="fw-bold text-emerald tabular-nums">&#8377;0</span>
+                </div>
+                <input type="range" class="form-range" id="sliderIncome" min="-10000" max="50000" step="500" value="0">
+                <div class="d-flex justify-content-between text-muted-fintech" style="font-size: 0.72rem;">
+                    <span>-&#8377;10,000</span>
+                    <span>+&#8377;50,000</span>
+                </div>
+            </div>
+
+            <!-- 3. One-Time Major Purchase -->
+            <div class="mb-4">
+                <div class="d-flex justify-content-between align-items-center small mb-1">
+                    <label for="sliderPurchase" class="fw-semibold text-white">One-Time Major Purchase</label>
+                    <span id="valPurchase" class="fw-bold text-amber tabular-nums">&#8377;0</span>
+                </div>
+                <input type="range" class="form-range" id="sliderPurchase" min="0" max="500000" step="2500" value="0">
+                <div class="d-flex justify-content-between text-muted-fintech" style="font-size: 0.72rem;">
+                    <span>&#8377;0</span>
+                    <span>&#8377;5,00,000</span>
+                </div>
+            </div>
+
+            <!-- 4. Optional Monthly EMI + Tenure -->
+            <div class="mb-4">
+                <div class="d-flex justify-content-between align-items-center small mb-1">
+                    <label for="sliderEmi" class="fw-semibold text-white">Optional Monthly EMI</label>
+                    <span id="valEmi" class="fw-bold text-rose tabular-nums">&#8377;0/mo</span>
+                </div>
+                <input type="range" class="form-range mb-2" id="sliderEmi" min="0" max="30000" step="500" value="0">
+                <div class="row g-2 align-items-center">
+                    <div class="col-6">
+                        <label for="emiTenure" class="small text-muted-fintech mb-0">EMI Tenure (Months)</label>
+                    </div>
+                    <div class="col-6">
+                        <input type="number" class="form-control form-control-sm tabular-nums" id="emiTenure" min="1" max="120" value="12">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Target Savings Goal Selector -->
+            <div>
+                <label for="goalSelector" class="form-label small fw-semibold text-white">Target Savings Goal</label>
+                <select class="form-select form-select-sm mb-2" id="goalSelector">
+                    {% if active_goals %}
+                        {% for g in active_goals %}
+                            <option value="{{ g.remaining_amount }}" data-name="{{ g.goal_name }}">
+                                {{ g.goal_name }} (Remaining: {{ g.remaining_amount|inr }})
+                            </option>
+                        {% endfor %}
+                    {% endif %}
+                    <option value="100000" data-name="Custom ₹1,00,000 Target" {{ 'selected' if not active_goals }}>
+                        Custom Target (&#8377;1,00,000)
+                    </option>
+                </select>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text">Goal Remaining &#8377;</span>
+                    <input type="number" class="form-control tabular-nums" id="goalRemainingInput" min="1000" step="500" value="{{ active_goals[0].remaining_amount if active_goals else 100000 }}">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Live Simulation Outputs & Chart -->
+    <div class="col-12 col-lg-7">
+        <!-- Affordability & Live KPIs -->
+        <div class="fintech-card p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h5 fw-bold text-white mb-0">Simulated Outcome</h2>
+                    <small class="text-muted-fintech">Real-time cashflow &amp; Random Forest risk projection</small>
+                </div>
+                <span id="affordabilityBadge" class="badge badge-emerald-soft rounded-pill px-3 py-2 card-header-action">
+                    Comfortably Affordable
+                </span>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-sm-4">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="text-muted-fintech small mb-1">Simulated Monthly Surplus</div>
+                        <div id="simSurplus" class="h5 fw-bold text-white tabular-nums mb-1">&#8377;0.00</div>
+                        <div id="simSurplusDelta" class="small text-muted-fintech tabular-nums">Delta: &#8377;0.00/mo</div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-4">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="text-muted-fintech small mb-1">Goal Timeline Delta</div>
+                        <div id="simGoalTimeline" class="h5 fw-bold text-sky tabular-nums mb-1">--</div>
+                        <div id="simGoalDetail" class="small text-muted-fintech tabular-nums">Baseline vs simulated</div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-4">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="text-muted-fintech small mb-1">AI Shortfall Risk</div>
+                        <div id="simRiskLabel" class="h5 fw-bold text-emerald mb-1">{{ forecast.risk_label }} Risk</div>
+                        <div id="simRiskProbs" class="small text-muted-fintech tabular-nums">
+                            Low {{ forecast.risk_probs.get('Low', 0) }}% &middot; High {{ forecast.risk_probs.get('High', 0) }}%
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 12-Month Projection Line Chart -->
+            <div style="height: 310px;">
+                <canvas id="simulatorChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    const baseline = {
+        income: {{ total_monthly_income | tojson }},
+        expense: {{ total_monthly_expense | tojson }},
+        savings: {{ profile.current_savings | tojson }},
+        fixed: {{ fixed_commitments | tojson }}
+    };
+
+    const elDisc = document.getElementById('sliderDiscretionary');
+    const elInc = document.getElementById('sliderIncome');
+    const elPurch = document.getElementById('sliderPurchase');
+    const elEmi = document.getElementById('sliderEmi');
+    const elTenure = document.getElementById('emiTenure');
+    const elGoalSelect = document.getElementById('goalSelector');
+    const elGoalRemaining = document.getElementById('goalRemainingInput');
+    const resetBtn = document.getElementById('resetSimBtn');
+
+    function fmtInr(num) {
+        const sign = num < 0 ? '-' : '';
+        const abs = Math.abs(Number(num || 0));
+        return sign + '₹' + abs.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function fmtSignedInr(num) {
+        const n = Number(num || 0);
+        if (n > 0) return '+' + fmtInr(n);
+        return fmtInr(n);
+    }
+
+    const monthLabels = Array.from({ length: 13 }, (_, i) => i === 0 ? 'Now' : `Mo ${i}`);
+    const simCanvas = document.getElementById('simulatorChart');
+    const simChart = new Chart(simCanvas, {
+        type: 'line',
+        data: {
+            labels: monthLabels,
+            datasets: [
+                {
+                    label: 'Current Path Savings',
+                    data: [],
+                    borderColor: '#94A3B8',
+                    borderDash: [5, 5],
+                    tension: 0.25,
+                    pointRadius: 2
+                },
+                {
+                    label: 'Simulated Path Savings',
+                    data: [],
+                    borderColor: '#6366F1',
+                    backgroundColor: 'rgba(99, 102, 241, 0.16)',
+                    fill: true,
+                    tension: 0.25,
+                    pointRadius: 3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { color: '#94A3B8', font: { size: 11 } }
+                },
+                y: {
+                    grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                    ticks: {
+                        color: '#94A3B8',
+                        font: { size: 11 },
+                        callback: val => '₹' + Number(val).toLocaleString('en-IN')
+                    }
+                }
+            },
+            plugins: {
+                legend: {
+                    labels: { color: '#CBD5E1', usePointStyle: true, boxWidth: 8, padding: 16 }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: ctx => ` ${ctx.dataset.label}: ${fmtInr(ctx.raw)}`
+                    }
+                }
+            }
+        }
+    });
+
+    let riskDebounce = null;
+
+    function updateSimulation() {
+        const discDelta = Number(elDisc.value);
+        const incDelta = Number(elInc.value);
+        const purchase = Number(elPurch.value);
+        const emi = Number(elEmi.value);
+        const tenure = Math.max(1, Number(elTenure.value || 12));
+        const goalTarget = Math.max(0, Number(elGoalRemaining.value || 0));
+
+        document.getElementById('valDiscretionary').textContent = fmtSignedInr(discDelta);
+        document.getElementById('valIncome').textContent = fmtSignedInr(incDelta);
+        document.getElementById('valPurchase').textContent = fmtInr(purchase);
+        document.getElementById('valEmi').textContent = fmtInr(emi) + '/mo';
+
+        const baseSurplus = baseline.income - baseline.expense;
+        const simIncome = Math.max(0, baseline.income + incDelta);
+        const simExpenseWithoutEmi = Math.max(0, baseline.expense + discDelta);
+        const simSurplusDuringEmi = simIncome - (simExpenseWithoutEmi + emi);
+        const surplusDelta = simSurplusDuringEmi - baseSurplus;
+
+        const elSurplus = document.getElementById('simSurplus');
+        elSurplus.textContent = fmtInr(simSurplusDuringEmi);
+        elSurplus.className = `h5 fw-bold tabular-nums mb-1 ${simSurplusDuringEmi < 0 ? 'text-rose' : 'text-emerald'}`;
+
+        const elDelta = document.getElementById('simSurplusDelta');
+        elDelta.textContent = `Delta: ${fmtSignedInr(surplusDelta)}/mo`;
+        elDelta.className = `small tabular-nums ${surplusDelta < 0 ? 'text-rose' : 'text-emerald'}`;
+
+        // 12-month projected savings arrays
+        const basePath = [];
+        const simPath = [];
+        for (let m = 0; m <= 12; m++) {
+            basePath.push(Math.round(baseline.savings + baseSurplus * m));
+            if (m === 0) {
+                simPath.push(Math.round(baseline.savings - purchase));
+            } else {
+                const emiMonths = Math.min(m, tenure);
+                const postEmiMonths = Math.max(0, m - tenure);
+                const simBalance =
+                    (baseline.savings - purchase)
+                    + simSurplusDuringEmi * emiMonths
+                    + (simIncome - simExpenseWithoutEmi) * postEmiMonths;
+                simPath.push(Math.round(simBalance));
+            }
+        }
+        simChart.data.datasets[0].data = basePath;
+        simChart.data.datasets[1].data = simPath;
+        simChart.update('none');
+
+        // Goal timeline comparison
+        const baseMonths = baseSurplus > 0 ? Math.ceil(goalTarget / baseSurplus) : null;
+        const simMonths = simSurplusDuringEmi > 0 ? Math.ceil(goalTarget / simSurplusDuringEmi) : null;
+        const elTimeline = document.getElementById('simGoalTimeline');
+        const elGoalDetail = document.getElementById('simGoalDetail');
+
+        if (goalTarget <= 0) {
+            elTimeline.textContent = 'Reached';
+            elGoalDetail.textContent = 'Goal already funded';
+        } else if (simMonths === null) {
+            elTimeline.textContent = 'Stalled';
+            elTimeline.className = 'h5 fw-bold text-rose tabular-nums mb-1';
+            elGoalDetail.textContent = 'Simulated monthly surplus <= 0';
+        } else if (baseMonths === null) {
+            elTimeline.textContent = `${simMonths} mo`;
+            elTimeline.className = 'h5 fw-bold text-emerald tabular-nums mb-1';
+            elGoalDetail.textContent = 'Goal achievable under new plan';
+        } else {
+            const diff = simMonths - baseMonths;
+            if (diff < 0) {
+                elTimeline.textContent = `${Math.abs(diff)} mo faster`;
+                elTimeline.className = 'h5 fw-bold text-emerald tabular-nums mb-1';
+            } else if (diff > 0) {
+                elTimeline.textContent = `${diff} mo slower`;
+                elTimeline.className = 'h5 fw-bold text-amber tabular-nums mb-1';
+            } else {
+                elTimeline.textContent = 'Unchanged';
+                elTimeline.className = 'h5 fw-bold text-sky tabular-nums mb-1';
+            }
+            elGoalDetail.textContent = `Baseline ${baseMonths} mo vs Simulated ${simMonths} mo`;
+        }
+
+        // Affordability verdict badge
+        const endYearSavings = simPath[12];
+        const badge = document.getElementById('affordabilityBadge');
+        if (simSurplusDuringEmi < 0 || endYearSavings < 0) {
+            badge.textContent = 'High Shortfall Risk';
+            badge.className = 'badge badge-rose-soft rounded-pill px-3 py-2 card-header-action';
+        } else if (simSurplusDuringEmi < simIncome * 0.12 || (baseline.savings - purchase) < 0) {
+            badge.textContent = 'Manageable with Adjustments';
+            badge.className = 'badge badge-amber-soft rounded-pill px-3 py-2 card-header-action';
+        } else {
+            badge.textContent = 'Comfortably Affordable';
+            badge.className = 'badge badge-emerald-soft rounded-pill px-3 py-2 card-header-action';
+        }
+
+        // Debounced ML classifier call
+        clearTimeout(riskDebounce);
+        riskDebounce = setTimeout(async function () {
+            try {
+                const res = await fetch('/api/simulate_risk', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        discretionary_delta: discDelta,
+                        income_delta: incDelta,
+                        one_time_purchase: purchase,
+                        new_emi: emi,
+                        emi_tenure: tenure
+                    })
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const elRisk = document.getElementById('simRiskLabel');
+                const tone = data.risk_label === 'Low' ? 'text-emerald' : (data.risk_label === 'Medium' ? 'text-amber' : 'text-rose');
+                elRisk.textContent = `${data.risk_label} Risk`;
+                elRisk.className = `h5 fw-bold mb-1 ${tone}`;
+                document.getElementById('simRiskProbs').textContent =
+                    `Low ${data.risk_probs.Low || 0}% · High ${data.risk_probs.High || 0}%`;
+            } catch (err) {
+                // Ignore transient errors
+            }
+        }, 350);
+    }
+
+    elGoalSelect.addEventListener('change', function () {
+        elGoalRemaining.value = elGoalSelect.value;
+        updateSimulation();
+    });
+
+    [elDisc, elInc, elPurch, elEmi, elTenure, elGoalRemaining].forEach(el => {
+        el.addEventListener('input', updateSimulation);
+    });
+
+    resetBtn.addEventListener('click', function () {
+        elDisc.value = 0;
+        elInc.value = 0;
+        elPurch.value = 0;
+        elEmi.value = 0;
+        elTenure.value = 12;
+        elGoalRemaining.value = elGoalSelect.value;
+        updateSimulation();
+    });
+
+    updateSimulation();
+</script>
+{% endblock %}

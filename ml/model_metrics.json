@@ -1,0 +1,47 @@
+{
+  "nlp_categorizer": {
+    "selected_model": "LogisticRegression",
+    "train_size": 792,
+    "test_size": 198,
+    "num_categories": 11,
+    "candidates": {
+      "LogisticRegression": {
+        "accuracy": 0.9697,
+        "precision": 0.974,
+        "recall": 0.9697,
+        "f1_score": 0.9695
+      },
+      "MultinomialNB": {
+        "accuracy": 0.9697,
+        "precision": 0.974,
+        "recall": 0.9697,
+        "f1_score": 0.9695
+      }
+    },
+    "accuracy": 0.9697,
+    "precision": 0.974,
+    "recall": 0.9697,
+    "f1_score": 0.9695
+  },
+  "expense_regressor": {
+    "model": "RandomForestRegressor",
+    "train_size": 1080,
+    "test_size": 270,
+    "mae": 2507.15,
+    "r2": 0.996
+  },
+  "shortfall_classifier": {
+    "model": "RandomForestClassifier",
+    "train_size": 1080,
+    "test_size": 270,
+    "classes": [
+      "High",
+      "Low",
+      "Medium"
+    ],
+    "accuracy": 0.937,
+    "precision": 0.9393,
+    "recall": 0.937,
+    "f1_score": 0.9371
+  }
+}

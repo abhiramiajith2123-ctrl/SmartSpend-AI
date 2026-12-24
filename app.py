@@ -12,6 +12,7 @@ from flask import (
     Flask,
     Response,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -26,12 +27,20 @@ from utils.finance import (
     CATEGORIES,
     ESSENTIAL_CATEGORIES,
     WANTS_CATEGORIES,
+    compute_financial_health_score,
     compute_salary_allocation,
     enrich_goal,
     format_inr,
+    generate_recommendations,
     get_month_context,
     normalize_user_profile,
 )
+from utils.ml_engine import (
+    get_model_metrics,
+    predict_category,
+    predict_expense_and_risk,
+)
+from utils.pdf_report import build_financial_summary_pdf
 
 load_dotenv()
 
@@ -271,228 +280,13 @@ def logout():
 # ---------------------------------------------------------------------------
 
 
-@app.route("/dashboard")
-@login_required
-def dashboard():
-    """Render the executive financial overview dashboard with Chart.js analytics."""
-    user_id = session["user_id"]
-    month_year, month_start, month_end, _, days_remaining, month_label = get_month_context()
-
-    today = date.today()
-    six_months = [shift_month(today.year, today.month, offset) for offset in range(-5, 1)]
-    trend_start = date(six_months[0][0], six_months[0][1], 1)
-
-    profile = normalize_user_profile({})
-    month_transactions = []
-    recent_transactions = []
-    trend_rows = []
-    budget_rows = []
-
-    conn = None
-    cursor = None
-    try:
-        conn = get_db_connection()
-        cursor = conn.cursor(dictionary=True)
-
-        profile = get_user_profile(cursor, user_id)
-
-        cursor.execute(
-            """
-            SELECT transaction_id, type, category, description, amount, transaction_date
-            FROM transactions
-            WHERE user_id = %s AND transaction_date BETWEEN %s AND %s
-            ORDER BY transaction_date DESC, transaction_id DESC
-            """,
-            (user_id, month_start, month_end),
-        )
-        month_transactions = cursor.fetchall()
-
-        cursor.execute(
-            """
-            SELECT transaction_id, type, category, description, amount, transaction_date
-            FROM transactions
-            WHERE user_id = %s
-            ORDER BY transaction_date DESC, transaction_id DESC
-            LIMIT 5
-            """,
-            (user_id,),
-        )
-        recent_transactions = cursor.fetchall()
-
-        cursor.execute(
-            """
-            SELECT DATE_FORMAT(transaction_date, '%Y-%m') AS ym,
-                   SUM(CASE WHEN type = 'Income' THEN amount ELSE 0 END) AS tx_income,
-                   SUM(CASE WHEN type = 'Expense' THEN amount ELSE 0 END) AS tx_expense
-            FROM transactions
-            WHERE user_id = %s AND transaction_date >= %s
-            GROUP BY ym
-            """,
-            (user_id, trend_start),
-        )
-        trend_rows = cursor.fetchall()
-
-        cursor.execute(
-            """
-            SELECT budget_id, category, monthly_limit
-            FROM budgets
-            WHERE user_id = %s AND month_year = %s
-            ORDER BY monthly_limit DESC
-            """,
-            (user_id, month_year),
-        )
-        budget_rows = cursor.fetchall()
-    except mysql.connector.Error as err:
-        app.logger.error("Database error loading dashboard: %s", err)
-        flash(f"Database error loading dashboard: {err.msg}", "danger")
-    finally:
-        close_db(cursor, conn)
-
-    base_profile_income = profile["monthly_income"] + profile["other_income"]
-    month_extra_income = sum(
-        float(tx["amount"]) for tx in month_transactions if tx["type"] == "Income"
-    )
-    total_monthly_income = base_profile_income + month_extra_income
-    total_monthly_expense = sum(
-        float(tx["amount"]) for tx in month_transactions if tx["type"] == "Expense"
-    )
-    remaining_balance = total_monthly_income - total_monthly_expense
-    savings_rate = (
-        round((remaining_balance / total_monthly_income) * 100.0, 1)
-        if total_monthly_income > 0
-        else 0.0
-    )
-
-    fixed_commitments = profile["rent"] + profile["emis"] + profile["fixed_bills"]
-    paid_bills = sum(
-        float(tx["amount"])
-        for tx in month_transactions
-        if tx["type"] == "Expense" and tx["category"] == "Bills & Utilities"
-    )
-    active_unpaid_commitments = max(0.0, fixed_commitments - paid_bills)
-    safe_to_spend_daily = max(
-        0.0, (remaining_balance - active_unpaid_commitments) / days_remaining
-    )
-
-    # Category Doughnut Data
-    category_totals = {}
-    for tx in month_transactions:
-        if tx["type"] == "Expense":
-            cat = tx["category"]
-            category_totals[cat] = category_totals.get(cat, 0.0) + float(tx["amount"])
-
-    sorted_categories = sorted(category_totals.items(), key=lambda x: x[1], reverse=True)
-    doughnut_labels = [item[0] for item in sorted_categories]
-    doughnut_values = [round(item[1], 2) for item in sorted_categories]
-    doughnut_breakdown = [
-        {
-            "category": cat,
-            "amount": round(amt, 2),
-            "pct": round((amt / total_monthly_expense) * 100.0, 1)
-            if total_monthly_expense > 0
-            else 0.0,
-        }
-        for cat, amt in sorted_categories
-    ]
-
-    # 6-Month Income vs Expense Trend Data
-    trend_map = {row["ym"]: row for row in trend_rows}
-    trend_labels = []
-    trend_income = []
-    trend_expense = []
-    for y, m in six_months:
-        ym = f"{y:04d}-{m:02d}"
-        trend_labels.append(date(y, m, 1).strftime("%b %Y"))
-        row = trend_map.get(ym, {})
-        tx_inc = float(row.get("tx_income") or 0.0)
-        tx_exp = float(row.get("tx_expense") or 0.0)
-        trend_income.append(round(base_profile_income + tx_inc, 2))
-        trend_expense.append(round(tx_exp, 2))
-
-    # Top 3 Budget Health Snapshot
-    budget_snapshots = []
-    for b in budget_rows:
-        limit_amt = float(b["monthly_limit"] or 0.0)
-        spent_amt = round(category_totals.get(b["category"], 0.0), 2)
-        pct = round((spent_amt / limit_amt) * 100.0, 1) if limit_amt > 0 else 0.0
-        if pct >= 100:
-            status_class = "danger"
-            status_label = "Overspent"
-        elif pct >= 80:
-            status_class = "warning"
-            status_label = "Near Limit"
-        else:
-            status_class = "success"
-            status_label = "On Track"
-        budget_snapshots.append(
-            {
-                "category": b["category"],
-                "spent": spent_amt,
-                "limit": limit_amt,
-                "pct": pct,
-                "bar_pct": min(100.0, pct),
-                "status_class": status_class,
-                "status_label": status_label,
-            }
-        )
-    budget_snapshots.sort(key=lambda item: item["pct"], reverse=True)
-    top_budgets = budget_snapshots[:3]
-
-    # Emergency Fund Snapshot
-    allocation = compute_salary_allocation(profile)
-    emergency_target = allocation["emergency_target"]
-    emergency_saved = profile["current_savings"]
-    emergency_pct = (
-        min(100.0, round((emergency_saved / emergency_target) * 100.0, 1))
-        if emergency_target > 0
-        else 0.0
-    )
-
-    return render_template(
-        "dashboard.html",
-        active_page="dashboard",
-        page_title="Financial Overview",
-        full_name=profile["full_name"] or session.get("full_name", ""),
-        month_label=month_label,
-        days_remaining=days_remaining,
-        total_monthly_income=total_monthly_income,
-        total_monthly_expense=total_monthly_expense,
-        remaining_balance=remaining_balance,
-        savings_rate=savings_rate,
-        safe_to_spend_daily=safe_to_spend_daily,
-        active_unpaid_commitments=active_unpaid_commitments,
-        doughnut_labels=doughnut_labels,
-        doughnut_values=doughnut_values,
-        doughnut_breakdown=doughnut_breakdown,
-        trend_labels=trend_labels,
-        trend_income=trend_income,
-        trend_expense=trend_expense,
-        top_budgets=top_budgets,
-        emergency_target=emergency_target,
-        emergency_saved=emergency_saved,
-        emergency_pct=emergency_pct,
-        emergency_gap=allocation["emergency_gap"],
-        emergency_months=profile["emergency_months"],
-        uses_fallback_baseline=allocation["uses_fallback_baseline"],
-        recent_transactions=recent_transactions,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Transactions Module (CRUD + Filters + CSV Bulk Import)
-# ---------------------------------------------------------------------------
-
-
-@app.route("/transactions")
-@login_required
-def transactions():
-    """Display searchable, filterable transactions list with edit/delete/CSV tools."""
-    user_id = session["user_id"]
-    q = request.args.get("q", "").strip()
-    category_filter = request.args.get("category", "").strip()
-    type_filter = request.args.get("type", "").strip()
-    start_date_raw = request.args.get("start_date", "").strip()
-    end_date_raw = request.args.get("end_date", "").strip()
+def build_transaction_filter_sql(user_id, args, warn_invalid=True):
+    """Build parameterized WHERE clause and normalized filter values for transactions."""
+    q = args.get("q", "").strip()
+    category_filter = args.get("category", "").strip()
+    type_filter = args.get("type", "").strip()
+    start_date_raw = args.get("start_date", "").strip()
+    end_date_raw = args.get("end_date", "").strip()
 
     if type_filter not in ("Income", "Expense"):
         type_filter = ""
@@ -520,7 +314,8 @@ def transactions():
             params.append(start_dt)
         except ValueError:
             start_date_raw = ""
-            flash("Ignored invalid start date filter.", "warning")
+            if warn_invalid:
+                flash("Ignored invalid start date filter.", "warning")
 
     if end_date_raw:
         try:
@@ -529,9 +324,304 @@ def transactions():
             params.append(end_dt)
         except ValueError:
             end_date_raw = ""
-            flash("Ignored invalid end date filter.", "warning")
+            if warn_invalid:
+                flash("Ignored invalid end date filter.", "warning")
 
-    where_sql = " AND ".join(clauses)
+    return " AND ".join(clauses), tuple(params), {
+        "q": q,
+        "category_filter": category_filter,
+        "type_filter": type_filter,
+        "start_date": start_date_raw,
+        "end_date": end_date_raw,
+    }
+
+
+def build_user_ai_snapshot(cursor, user_id):
+    """Compute unified financial summary, ML forecast, risk, health score, and recommendations."""
+    month_year, month_start, month_end, _, days_remaining, month_label = get_month_context()
+
+    today = date.today()
+    six_months = [shift_month(today.year, today.month, offset) for offset in range(-5, 1)]
+    trend_start = date(six_months[0][0], six_months[0][1], 1)
+
+    profile = get_user_profile(cursor, user_id)
+
+    cursor.execute(
+        """
+        SELECT transaction_id, type, category, description, amount, transaction_date
+        FROM transactions
+        WHERE user_id = %s AND transaction_date BETWEEN %s AND %s
+        ORDER BY transaction_date DESC, transaction_id DESC
+        """,
+        (user_id, month_start, month_end),
+    )
+    month_transactions = cursor.fetchall()
+
+    cursor.execute(
+        """
+        SELECT transaction_id, type, category, description, amount, transaction_date
+        FROM transactions
+        WHERE user_id = %s
+        ORDER BY transaction_date DESC, transaction_id DESC
+        LIMIT 5
+        """,
+        (user_id,),
+    )
+    recent_transactions = cursor.fetchall()
+
+    cursor.execute(
+        """
+        SELECT DATE_FORMAT(transaction_date, '%Y-%m') AS ym,
+               SUM(CASE WHEN type = 'Income' THEN amount ELSE 0 END) AS tx_income,
+               SUM(CASE WHEN type = 'Expense' THEN amount ELSE 0 END) AS tx_expense
+        FROM transactions
+        WHERE user_id = %s AND transaction_date >= %s
+        GROUP BY ym
+        """,
+        (user_id, trend_start),
+    )
+    trend_rows = cursor.fetchall()
+
+    cursor.execute(
+        """
+        SELECT budget_id, category, monthly_limit
+        FROM budgets
+        WHERE user_id = %s AND month_year = %s
+        ORDER BY monthly_limit DESC
+        """,
+        (user_id, month_year),
+    )
+    budget_rows = cursor.fetchall()
+
+    base_profile_income = profile["monthly_income"] + profile["other_income"]
+    month_extra_income = sum(
+        float(tx["amount"]) for tx in month_transactions if tx["type"] == "Income"
+    )
+    total_monthly_income = base_profile_income + month_extra_income
+    total_monthly_expense = sum(
+        float(tx["amount"]) for tx in month_transactions if tx["type"] == "Expense"
+    )
+    remaining_balance = total_monthly_income - total_monthly_expense
+    savings_rate = (
+        round((remaining_balance / total_monthly_income) * 100.0, 1)
+        if total_monthly_income > 0
+        else 0.0
+    )
+
+    fixed_commitments = profile["rent"] + profile["emis"] + profile["fixed_bills"]
+    paid_bills = sum(
+        float(tx["amount"])
+        for tx in month_transactions
+        if tx["type"] == "Expense"
+        and tx["category"] in ("Bills & Utilities", "Housing & Rent", "EMI & Loans")
+    )
+    active_unpaid_commitments = max(0.0, fixed_commitments - paid_bills)
+    safe_to_spend_daily = max(
+        0.0, (remaining_balance - active_unpaid_commitments) / days_remaining
+    )
+
+    category_totals = {}
+    essential_spend = 0.0
+    discretionary_spend = 0.0
+    for tx in month_transactions:
+        if tx["type"] == "Expense":
+            cat = tx["category"]
+            amt = float(tx["amount"])
+            category_totals[cat] = category_totals.get(cat, 0.0) + amt
+            if cat in ESSENTIAL_CATEGORIES:
+                essential_spend += amt
+            else:
+                discretionary_spend += amt
+
+    sorted_categories = sorted(category_totals.items(), key=lambda x: x[1], reverse=True)
+    doughnut_labels = [item[0] for item in sorted_categories]
+    doughnut_values = [round(item[1], 2) for item in sorted_categories]
+    doughnut_breakdown = [
+        {
+            "category": cat,
+            "amount": round(amt, 2),
+            "pct": round((amt / total_monthly_expense) * 100.0, 1)
+            if total_monthly_expense > 0
+            else 0.0,
+        }
+        for cat, amt in sorted_categories
+    ]
+
+    trend_map = {row["ym"]: row for row in trend_rows}
+    trend_labels = []
+    trend_income = []
+    trend_expense = []
+    for y, m in six_months:
+        ym = f"{y:04d}-{m:02d}"
+        trend_labels.append(date(y, m, 1).strftime("%b %Y"))
+        row = trend_map.get(ym, {})
+        tx_inc = float(row.get("tx_income") or 0.0)
+        tx_exp = float(row.get("tx_expense") or 0.0)
+        trend_income.append(round(base_profile_income + tx_inc, 2))
+        trend_expense.append(round(tx_exp, 2))
+
+    # Trailing 3 months & previous month expenses for ML regressor/classifier
+    prev_3_yms = [f"{y:04d}-{m:02d}" for y, m in six_months[-4:-1]]
+    prev_3_vals = [float((trend_map.get(ym) or {}).get("tx_expense") or 0.0) for ym in prev_3_yms]
+    prev_month_expense = prev_3_vals[-1] if prev_3_vals else 0.0
+    non_zero_prev = [v for v in prev_3_vals if v > 0]
+    rolling_3m_avg_expense = (
+        round(sum(non_zero_prev) / len(non_zero_prev), 2)
+        if non_zero_prev
+        else round(total_monthly_expense, 2)
+    )
+
+    budget_snapshots = []
+    for b in budget_rows:
+        limit_amt = float(b["monthly_limit"] or 0.0)
+        spent_amt = round(category_totals.get(b["category"], 0.0), 2)
+        pct = round((spent_amt / limit_amt) * 100.0, 1) if limit_amt > 0 else 0.0
+        if pct >= 100:
+            status_class = "danger"
+            status_label = "Overspent"
+        elif pct >= 80:
+            status_class = "warning"
+            status_label = "Near Limit"
+        else:
+            status_class = "success"
+            status_label = "On Track"
+        budget_snapshots.append(
+            {
+                "category": b["category"],
+                "spent": spent_amt,
+                "limit": limit_amt,
+                "pct": pct,
+                "bar_pct": min(100.0, pct),
+                "status_class": status_class,
+                "status_label": status_label,
+            }
+        )
+    budget_snapshots.sort(key=lambda item: item["pct"], reverse=True)
+
+    allocation = compute_salary_allocation(profile)
+    emergency_target = allocation["emergency_target"]
+    emergency_saved = profile["current_savings"]
+    emergency_pct = (
+        min(100.0, round((emergency_saved / emergency_target) * 100.0, 1))
+        if emergency_target > 0
+        else 0.0
+    )
+
+    forecast_profile = dict(profile)
+    forecast_profile["monthly_income"] = profile["monthly_income"] + month_extra_income
+    forecast = predict_expense_and_risk(
+        forecast_profile,
+        prev_month_expense=prev_month_expense if prev_month_expense > 0 else total_monthly_expense,
+        rolling_3m_avg_expense=rolling_3m_avg_expense,
+        discretionary_spend=discretionary_spend,
+        essential_spend=essential_spend,
+    )
+
+    health_score = compute_financial_health_score(
+        total_monthly_income,
+        total_monthly_expense,
+        profile,
+        emergency_target,
+        budget_snapshots,
+        forecast["risk_label"],
+    )
+
+    recommendations = generate_recommendations(
+        profile,
+        total_monthly_income,
+        total_monthly_expense,
+        category_totals,
+        budget_snapshots,
+        allocation,
+        forecast,
+    )
+
+    next_y, next_m = shift_month(today.year, today.month, 1)
+    predicted_next_label = date(next_y, next_m, 1).strftime("%b %Y")
+
+    return {
+        "profile": profile,
+        "month_year": month_year,
+        "month_label": month_label,
+        "days_remaining": days_remaining,
+        "total_monthly_income": round(total_monthly_income, 2),
+        "total_monthly_expense": round(total_monthly_expense, 2),
+        "remaining_balance": round(remaining_balance, 2),
+        "savings_rate": savings_rate,
+        "fixed_commitments": round(fixed_commitments, 2),
+        "active_unpaid_commitments": round(active_unpaid_commitments, 2),
+        "safe_to_spend_daily": round(safe_to_spend_daily, 2),
+        "doughnut_labels": doughnut_labels,
+        "doughnut_values": doughnut_values,
+        "doughnut_breakdown": doughnut_breakdown,
+        "trend_labels": trend_labels,
+        "trend_income": trend_income,
+        "trend_expense": trend_expense,
+        "last_3_months_labels": trend_labels[-4:-1],
+        "last_3_months_expenses": trend_expense[-4:-1],
+        "predicted_next_label": predicted_next_label,
+        "budgets": budget_snapshots,
+        "top_budgets": budget_snapshots[:3],
+        "allocation": allocation,
+        "emergency_target": emergency_target,
+        "emergency_saved": emergency_saved,
+        "emergency_pct": emergency_pct,
+        "emergency_gap": allocation["emergency_gap"],
+        "emergency_months": profile["emergency_months"],
+        "uses_fallback_baseline": allocation["uses_fallback_baseline"],
+        "recent_transactions": recent_transactions,
+        "prev_month_expense": round(prev_month_expense, 2),
+        "rolling_3m_avg_expense": round(rolling_3m_avg_expense, 2),
+        "essential_spend": round(essential_spend, 2),
+        "discretionary_spend": round(discretionary_spend, 2),
+        "forecast": forecast,
+        "health_score": health_score,
+        "recommendations": recommendations,
+    }
+
+
+@app.route("/dashboard")
+@login_required
+def dashboard():
+    """Render the executive financial overview dashboard with Chart.js, Health Score, and AI snapshot."""
+    user_id = session["user_id"]
+    snapshot = None
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        snapshot = build_user_ai_snapshot(cursor, user_id)
+    except mysql.connector.Error as err:
+        app.logger.error("Database error loading dashboard: %s", err)
+        flash(f"Database error loading dashboard: {err.msg}", "danger")
+    finally:
+        close_db(cursor, conn)
+
+    if snapshot is None:
+        return redirect(url_for("profile"))
+
+    return render_template(
+        "dashboard.html",
+        active_page="dashboard",
+        page_title="Financial Overview",
+        full_name=snapshot["profile"]["full_name"] or session.get("full_name", ""),
+        **snapshot,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Transactions Module (CRUD + Filters + CSV Bulk Import)
+# ---------------------------------------------------------------------------
+
+
+@app.route("/transactions")
+@login_required
+def transactions():
+    """Display searchable, filterable transactions list with edit/delete/CSV tools."""
+    user_id = session["user_id"]
+    where_sql, params, filters = build_transaction_filter_sql(user_id, request.args, warn_invalid=True)
     tx_rows = []
 
     conn = None
@@ -546,7 +636,7 @@ def transactions():
             WHERE {where_sql}
             ORDER BY transaction_date DESC, transaction_id DESC
             """,
-            tuple(params),
+            params,
         )
         tx_rows = cursor.fetchall()
     except mysql.connector.Error as err:
@@ -565,11 +655,11 @@ def transactions():
         transactions=tx_rows,
         filtered_income=filtered_income,
         filtered_expense=filtered_expense,
-        q=q,
-        category_filter=category_filter,
-        type_filter=type_filter,
-        start_date=start_date_raw,
-        end_date=end_date_raw,
+        q=filters["q"],
+        category_filter=filters["category_filter"],
+        type_filter=filters["type_filter"],
+        start_date=filters["start_date"],
+        end_date=filters["end_date"],
     )
 
 
@@ -753,6 +843,7 @@ def upload_csv():
     category_lookup = {c.lower(): c for c in CATEGORIES}
     valid_rows = []
     skipped_count = 0
+    auto_categorized_count = 0
 
     for raw_row in reader:
         row = {
@@ -768,11 +859,19 @@ def upload_csv():
             skipped_count += 1
             continue
 
-        cat_raw = row.get("category", "")
-        category = category_lookup.get(cat_raw.lower(), cat_raw)
         description = row.get("description", "")
+        if not description or len(description) > 255:
+            skipped_count += 1
+            continue
 
-        if not category or len(category) > 50 or not description or len(description) > 255:
+        cat_raw = row.get("category", "")
+        if not cat_raw:
+            category = predict_category(description)["category"]
+            auto_categorized_count += 1
+        else:
+            category = category_lookup.get(cat_raw.lower(), cat_raw)
+
+        if not category or len(category) > 50:
             skipped_count += 1
             continue
 
@@ -808,7 +907,8 @@ def upload_csv():
         )
         conn.commit()
         flash(
-            f"CSV import complete: {len(valid_rows)} transaction(s) imported, {skipped_count} skipped.",
+            f"CSV import complete: {len(valid_rows)} imported "
+            f"({auto_categorized_count} auto-categorized by AI), {skipped_count} skipped.",
             "success" if skipped_count == 0 else "info",
         )
     except mysql.connector.Error as err:
@@ -1473,51 +1573,257 @@ def delete_goal(goal_id):
 
 
 # ---------------------------------------------------------------------------
-# ML Module Placeholders (Upcoming Sprint)
+# AI/ML Forecast, Simulator, NLP API & Report Exports
 # ---------------------------------------------------------------------------
+
+
+@app.route("/api/predict_category", methods=["POST"])
+@login_required
+def api_predict_category():
+    """Predict transaction category from description text using the trained NLP pipeline."""
+    payload = request.get_json(silent=True) or {}
+    description = str(payload.get("description", "")).strip()
+    if len(description) < 2:
+        return jsonify({"category": "Other", "confidence": 0.0})
+    return jsonify(predict_category(description))
+
+
+@app.route("/api/simulate_risk", methods=["POST"])
+@login_required
+def api_simulate_risk():
+    """Evaluate simulated shortfall risk using the trained Random Forest classifier."""
+    payload = request.get_json(silent=True) or {}
+    try:
+        discretionary_delta = float(payload.get("discretionary_delta", 0.0))
+        income_delta = float(payload.get("income_delta", 0.0))
+        one_time_purchase = max(0.0, float(payload.get("one_time_purchase", 0.0)))
+        new_emi = max(0.0, float(payload.get("new_emi", 0.0)))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid simulation parameters."}), 400
+
+    conn = None
+    cursor = None
+    snapshot = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        snapshot = build_user_ai_snapshot(cursor, session["user_id"])
+    except mysql.connector.Error as err:
+        app.logger.error("Database error in simulate_risk: %s", err)
+        return jsonify({"error": err.msg}), 500
+    finally:
+        close_db(cursor, conn)
+
+    sim_profile = dict(snapshot["profile"])
+    sim_profile["monthly_income"] = max(
+        0.0,
+        snapshot["total_monthly_income"] - sim_profile["other_income"] + income_delta,
+    )
+    sim_profile["emis"] = max(0.0, sim_profile["emis"] + new_emi)
+    sim_profile["current_savings"] = max(0.0, sim_profile["current_savings"] - one_time_purchase)
+
+    sim_discretionary = max(0.0, snapshot["discretionary_spend"] + discretionary_delta)
+    sim_essential = max(0.0, snapshot["essential_spend"] + new_emi)
+    base_prev = snapshot["prev_month_expense"] or snapshot["total_monthly_expense"]
+    base_roll = snapshot["rolling_3m_avg_expense"] or snapshot["total_monthly_expense"]
+
+    result = predict_expense_and_risk(
+        sim_profile,
+        prev_month_expense=max(0.0, base_prev + discretionary_delta + new_emi),
+        rolling_3m_avg_expense=max(0.0, base_roll + discretionary_delta + new_emi),
+        discretionary_spend=sim_discretionary,
+        essential_spend=sim_essential,
+    )
+    return jsonify(result)
 
 
 @app.route("/forecast")
 @login_required
 def forecast():
-    """Placeholder page for the upcoming AI Expense Forecast module."""
+    """Render AI Expense Forecast, Shortfall Risk, Recommendations, and Model Metrics."""
+    user_id = session["user_id"]
+    snapshot = None
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        snapshot = build_user_ai_snapshot(cursor, user_id)
+    except mysql.connector.Error as err:
+        app.logger.error("Database error loading forecast: %s", err)
+        flash(f"Database error loading AI forecast: {err.msg}", "danger")
+    finally:
+        close_db(cursor, conn)
+
+    if snapshot is None:
+        return redirect(url_for("dashboard"))
+
+    profile = snapshot["profile"]
+    total_income = snapshot["total_monthly_income"]
+    fixed_commitments = snapshot["fixed_commitments"]
+    commit_pct = round((fixed_commitments / total_income) * 100.0, 1) if total_income > 0 else 0.0
+    runway_months = (
+        round(profile["current_savings"] / max(snapshot["essential_spend"], fixed_commitments, 5000.0), 1)
+    )
+
+    chart_labels = (
+        snapshot["last_3_months_labels"]
+        + [snapshot["month_label"], snapshot["predicted_next_label"] + " (AI)"]
+    )
+    chart_actuals = snapshot["last_3_months_expenses"] + [snapshot["total_monthly_expense"], None]
+    chart_predicted = [None] * len(snapshot["last_3_months_labels"]) + [
+        snapshot["total_monthly_expense"],
+        snapshot["forecast"]["predicted_expense"],
+    ]
+
     return render_template(
-        "coming_soon.html",
+        "forecast.html",
         active_page="forecast",
-        page_title="AI Expense Forecast",
-        feature_name="AI Expense Forecasting & Trend Prediction",
-        feature_icon="bi-graph-up-arrow",
-        feature_summary=(
-            "This upcoming module will train regression and time-series models on your "
-            "historical SmartSpend transactions to project next month's spending by category."
-        ),
-        highlights=[
-            "Predicted monthly spend per category with confidence range",
-            "Early overspending risk detection before month-end",
-            "NLP-assisted transaction auto-categorization",
-        ],
+        page_title="AI Expense Forecast & Risk",
+        commit_pct=commit_pct,
+        runway_months=runway_months,
+        chart_labels=chart_labels,
+        chart_actuals=chart_actuals,
+        chart_predicted=chart_predicted,
+        model_metrics=get_model_metrics(),
+        **snapshot,
     )
 
 
 @app.route("/simulator")
 @login_required
 def simulator():
-    """Placeholder page for the upcoming What-If Financial Simulator."""
+    """Render the real-time interactive What-If Financial Simulator."""
+    user_id = session["user_id"]
+    snapshot = None
+    active_goals = []
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        snapshot = build_user_ai_snapshot(cursor, user_id)
+        cursor.execute(
+            """
+            SELECT goal_id, goal_name, target_amount, saved_amount, deadline, status
+            FROM goals
+            WHERE user_id = %s AND status = 'In Progress' AND COALESCE(is_emergency, 0) = 0
+            ORDER BY deadline ASC
+            """,
+            (user_id,),
+        )
+        active_goals = [enrich_goal(g) for g in cursor.fetchall()]
+    except mysql.connector.Error as err:
+        app.logger.error("Database error loading simulator: %s", err)
+        flash(f"Database error loading simulator: {err.msg}", "danger")
+    finally:
+        close_db(cursor, conn)
+
+    if snapshot is None:
+        return redirect(url_for("dashboard"))
+
     return render_template(
-        "coming_soon.html",
+        "simulator.html",
         active_page="simulator",
         page_title="What-If Simulator",
-        feature_name="What-If Financial Scenario Simulator",
-        feature_icon="bi-sliders2-vertical",
-        feature_summary=(
-            "This upcoming module will let you model income changes, new EMIs, rent shifts, "
-            "and savings adjustments to preview their impact on goals and emergency runway."
-        ),
-        highlights=[
-            "Interactive sliders for income, rent, EMI, and discretionary cuts",
-            "Real-time goal completion timeline shifts",
-            "Emergency runway stress-testing",
-        ],
+        active_goals=active_goals,
+        **snapshot,
+    )
+
+
+@app.route("/export/csv")
+@login_required
+def export_csv():
+    """Export filtered user transactions as a CSV file."""
+    where_sql, params, _ = build_transaction_filter_sql(session["user_id"], request.args, warn_invalid=False)
+    rows = []
+
+    conn = None
+    cursor = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(
+            f"""
+            SELECT transaction_date, type, category, description, amount
+            FROM transactions
+            WHERE {where_sql}
+            ORDER BY transaction_date DESC, transaction_id DESC
+            """,
+            params,
+        )
+        rows = cursor.fetchall()
+    except mysql.connector.Error as err:
+        app.logger.error("Database error exporting CSV: %s", err)
+        flash(f"Database error exporting CSV: {err.msg}", "danger")
+        return redirect(url_for("transactions"))
+    finally:
+        close_db(cursor, conn)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Date", "Type", "Category", "Description", "Amount"])
+    for r in rows:
+        writer.writerow(
+            [
+                str(r["transaction_date"]),
+                r["type"],
+                r["category"],
+                r["description"],
+                f"{float(r['amount']):.2f}",
+            ]
+        )
+
+    filename = f"smartspend_transactions_{date.today().strftime('%Y%m%d')}.csv"
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@app.route("/export/pdf")
+@login_required
+def export_pdf():
+    """Generate and download a monthly Financial Summary PDF report."""
+    conn = None
+    cursor = None
+    snapshot = None
+    try:
+        conn = get_db_connection()
+        cursor = conn.cursor(dictionary=True)
+        snapshot = build_user_ai_snapshot(cursor, session["user_id"])
+    except mysql.connector.Error as err:
+        app.logger.error("Database error generating PDF: %s", err)
+        flash(f"Database error generating PDF report: {err.msg}", "danger")
+        return redirect(url_for("dashboard"))
+    finally:
+        close_db(cursor, conn)
+
+    report_payload = {
+        "full_name": snapshot["profile"]["full_name"] or session.get("full_name", "User"),
+        "email": snapshot["profile"]["email"],
+        "month_label": snapshot["month_label"],
+        "total_income": snapshot["total_monthly_income"],
+        "total_expense": snapshot["total_monthly_expense"],
+        "net_balance": snapshot["remaining_balance"],
+        "savings_rate": snapshot["savings_rate"],
+        "emergency_saved": snapshot["emergency_saved"],
+        "emergency_target": snapshot["emergency_target"],
+        "category_breakdown": snapshot["doughnut_breakdown"],
+        "budgets": snapshot["budgets"],
+        "health_score": snapshot["health_score"],
+        "forecast": snapshot["forecast"],
+        "recommendations": snapshot["recommendations"],
+    }
+    pdf_bytes = build_financial_summary_pdf(report_payload)
+    filename = f"SmartSpend_Report_{snapshot['month_year']}.pdf"
+    return Response(
+        pdf_bytes,
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
 

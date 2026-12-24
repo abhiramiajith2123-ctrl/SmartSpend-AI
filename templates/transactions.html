@@ -16,6 +16,14 @@
     </div>
 
     <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('export_csv', q=q, type=type_filter, category=category_filter, start_date=start_date, end_date=end_date) }}" class="btn btn-ghost btn-sm d-inline-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-spreadsheet text-emerald"></i>
+            <span>Export CSV</span>
+        </a>
+        <a href="{{ url_for('export_pdf') }}" class="btn btn-ghost btn-sm d-inline-flex align-items-center gap-2">
+            <i class="bi bi-file-earmark-pdf text-rose"></i>
+            <span>Export PDF</span>
+        </a>
         <a href="{{ url_for('download_sample_csv') }}" class="btn btn-ghost btn-sm d-inline-flex align-items-center gap-2">
             <i class="bi bi-download"></i>
             <span>Sample CSV</span>
@@ -229,7 +237,7 @@
                     <p class="small text-muted-fintech mb-3">
                         Upload a <code>.csv</code> file with columns:
                         <strong class="text-white">date, type, category, description, amount</strong>
-                        (dates in <code>YYYY-MM-DD</code>).
+                        (dates in <code>YYYY-MM-DD</code>). Leave <code>category</code> blank to auto-classify rows with SmartSpend AI NLP.
                     </p>
                     <div class="mb-3">
                         <label for="csv_file" class="form-label small fw-semibold">Select CSV File</label>

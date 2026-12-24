@@ -1,0 +1,307 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Row 1: Prediction & Shortfall Risk Cards -->
+<div class="row g-3 mb-4">
+    <!-- Future Prediction Card -->
+    <div class="col-12 col-lg-7">
+        <div class="fintech-card p-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h5 fw-bold text-white mb-0">Next-Month Expense Forecast</h2>
+                    <small class="text-muted-fintech">
+                        Random Forest Regressor projection for {{ predicted_next_label }}
+                    </small>
+                </div>
+                <a href="{{ url_for('export_pdf') }}" class="btn btn-ghost btn-sm card-header-action d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-file-earmark-pdf text-rose"></i>
+                    <span>Export PDF</span>
+                </a>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-sm-6">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="kpi-card-header mb-2">
+                            <span class="kpi-label">Predicted Expense ({{ predicted_next_label }})</span>
+                            <span class="kpi-icon-badge badge-indigo-soft" style="width: 36px; height: 36px; font-size: 1rem;">
+                                <i class="bi bi-graph-up-arrow"></i>
+                            </span>
+                        </div>
+                        <div class="h4 fw-bold text-white tabular-nums mb-1">{{ forecast.predicted_expense|inr }}</div>
+                        <small class="text-muted-fintech tabular-nums">
+                            3-mo avg: {{ rolling_3m_avg_expense|inr }}
+                        </small>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="kpi-card-header mb-2">
+                            <span class="kpi-label">Projected Net Balance</span>
+                            <span class="kpi-icon-badge {{ 'badge-rose-soft' if forecast.projected_net < 0 else 'badge-emerald-soft' }}" style="width: 36px; height: 36px; font-size: 1rem;">
+                                <i class="bi bi-wallet2"></i>
+                            </span>
+                        </div>
+                        <div class="h4 fw-bold tabular-nums mb-1 {{ 'text-rose' if forecast.projected_net < 0 else 'text-emerald' }}">
+                            {{ forecast.projected_net|inr }}
+                        </div>
+                        <small class="text-muted-fintech tabular-nums">
+                            Based on {{ total_monthly_income|inr }} monthly income
+                        </small>
+                    </div>
+                </div>
+            </div>
+
+            {% if forecast.cold_start %}
+                <div class="alert alert-info border-0 py-2 px-3 small mb-3" style="background-color: rgba(56, 189, 248, 0.12); color: #7DD3FC;">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Limited historical transactions detected — using your Financial Profile baseline alongside current-month spending.
+                </div>
+            {% endif %}
+
+            <div style="height: 250px;" class="mt-auto">
+                <canvas id="forecastTrendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Shortfall Risk Card -->
+    <div class="col-12 col-lg-5">
+        <div class="fintech-card p-4 h-100 d-flex flex-column">
+            <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+                <div class="min-w-0">
+                    <h2 class="h5 fw-bold text-white mb-0">Shortfall Risk Assessment</h2>
+                    <small class="text-muted-fintech">Random Forest Classifier probabilities</small>
+                </div>
+                {% set risk_tone = 'emerald' if forecast.risk_label == 'Low' else ('amber' if forecast.risk_label == 'Medium' else 'rose') %}
+                <span class="badge badge-{{ risk_tone }}-soft rounded-pill px-3 py-2 card-header-action">
+                    {{ forecast.risk_label }} Risk
+                </span>
+            </div>
+
+            <div class="sub-surface p-3 mb-3">
+                <div class="d-flex flex-column gap-3">
+                    {% for lvl, tone_cls in [('Low', 'emerald'), ('Medium', 'amber'), ('High', 'rose')] %}
+                        {% set prob = forecast.risk_probs.get(lvl, 0) %}
+                        <div>
+                            <div class="d-flex justify-content-between small mb-1 tabular-nums">
+                                <span class="text-light fw-medium">{{ lvl }} Risk Probability</span>
+                                <span class="fw-bold text-{{ tone_cls }}">{{ prob }}%</span>
+                            </div>
+                            <div class="progress progress-fintech">
+                                <div class="progress-bar progress-bar-{{ tone_cls }}" style="width: {{ prob }}%"></div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="sub-surface p-3 mb-3">
+                <div class="small fw-semibold text-white mb-2">Why this rating?</div>
+                <p class="small text-muted-fintech mb-2">
+                    Your fixed commitments ({{ fixed_commitments|inr }}) represent
+                    <strong class="text-white tabular-nums">{{ commit_pct }}%</strong> of your monthly income
+                    ({{ total_monthly_income|inr }}), while your current emergency savings
+                    ({{ profile.current_savings|inr }}) provide roughly
+                    <strong class="text-white tabular-nums">{{ runway_months }} month(s)</strong> of essential runway.
+                </p>
+                <div class="small text-muted-fintech tabular-nums">
+                    Current month spending velocity: <strong class="text-white">{{ total_monthly_expense|inr }}</strong>
+                </div>
+            </div>
+
+            <div class="mt-auto d-flex gap-2">
+                <a href="{{ url_for('simulator') }}" class="btn btn-indigo btn-sm flex-grow-1">
+                    <i class="bi bi-sliders2-vertical me-1"></i>Test Scenarios in Simulator
+                </a>
+                <a href="{{ url_for('planner') }}" class="btn btn-ghost btn-sm">Adjust Budgets</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Row 2: Personalized Recommendations Panel -->
+<div class="fintech-card p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+        <div class="min-w-0">
+            <h2 class="h5 fw-bold text-white mb-0">Personalized Financial Recommendations</h2>
+            <small class="text-muted-fintech">Prioritizing essential bills and your emergency cushion before discretionary cuts</small>
+        </div>
+        <a href="{{ url_for('goals') }}" class="text-indigo small text-decoration-none fw-semibold card-header-action">Goals &amp; Runway &rarr;</a>
+    </div>
+
+    <div class="row g-3">
+        {% for rec in recommendations %}
+            <div class="col-12 col-md-6">
+                <div class="sub-surface p-3 h-100 d-flex gap-3 align-items-start">
+                    <span class="kpi-icon-badge badge-{{ rec.tone }}-soft" style="width: 38px; height: 38px; font-size: 1rem;">
+                        <i class="bi {{ rec.icon }}"></i>
+                    </span>
+                    <div class="min-w-0 flex-grow-1">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                            <h3 class="h6 fw-bold text-white mb-0">{{ rec.title }}</h3>
+                            <span class="badge badge-{{ rec.tone }}-soft rounded-pill card-header-action">{{ rec.priority }}</span>
+                        </div>
+                        <p class="small text-muted-fintech mb-0">{{ rec.detail }}</p>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+</div>
+
+<!-- Row 3: Collapsible Model Evaluation & Methodology -->
+<div class="fintech-card p-4">
+    <div class="d-flex justify-content-between align-items-center gap-3">
+        <div class="min-w-0">
+            <h2 class="h6 fw-bold text-white mb-0">Model Evaluation &amp; Methodology</h2>
+            <small class="text-muted-fintech">Offline-trained validation metrics loaded from <code>ml/model_metrics.json</code></small>
+        </div>
+        <button
+            class="btn btn-ghost btn-sm card-header-action"
+            type="button"
+            data-bs-toggle="collapse"
+            data-bs-target="#modelMetricsCollapse"
+            aria-expanded="false"
+            aria-controls="modelMetricsCollapse"
+        >
+            <i class="bi bi-chevron-down me-1"></i>View Metrics
+        </button>
+    </div>
+
+    <div class="collapse mt-4" id="modelMetricsCollapse">
+        {% if model_metrics %}
+            {% set nlp = model_metrics.get('nlp_categorizer', {}) %}
+            {% set reg = model_metrics.get('expense_regressor', {}) %}
+            {% set clf = model_metrics.get('shortfall_classifier', {}) %}
+            <div class="row g-3">
+                <div class="col-12 col-lg-4">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold text-white small">NLP Transaction Categorizer</span>
+                            <span class="badge badge-indigo-soft rounded-pill">{{ nlp.get('selected_model', 'N/A') }}</span>
+                        </div>
+                        <p class="small text-muted-fintech mb-2">
+                            TF-IDF (1–2 n-grams) across {{ nlp.get('num_categories', 11) }} categories
+                            ({{ nlp.get('train_size', 0) }} train / {{ nlp.get('test_size', 0) }} test).
+                        </p>
+                        <div class="row g-2 small tabular-nums">
+                            <div class="col-6">Accuracy: <strong class="text-emerald">{{ (nlp.get('accuracy', 0) * 100)|round(2) }}%</strong></div>
+                            <div class="col-6">Precision: <strong class="text-white">{{ (nlp.get('precision', 0) * 100)|round(2) }}%</strong></div>
+                            <div class="col-6">Recall: <strong class="text-white">{{ (nlp.get('recall', 0) * 100)|round(2) }}%</strong></div>
+                            <div class="col-6">F1-Score: <strong class="text-sky">{{ (nlp.get('f1_score', 0) * 100)|round(2) }}%</strong></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-4">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold text-white small">Future Expense Predictor</span>
+                            <span class="badge badge-sky-soft rounded-pill">{{ reg.get('model', 'RandomForestRegressor') }}</span>
+                        </div>
+                        <p class="small text-muted-fintech mb-2">
+                            11 financial profile &amp; rolling spend features
+                            ({{ reg.get('train_size', 0) }} train / {{ reg.get('test_size', 0) }} test).
+                        </p>
+                        <div class="row g-2 small tabular-nums">
+                            <div class="col-6">MAE: <strong class="text-white">{{ reg.get('mae', 0)|inr }}</strong></div>
+                            <div class="col-6">R&sup2; Score: <strong class="text-emerald">{{ reg.get('r2', 0) }}</strong></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-4">
+                    <div class="sub-surface p-3 h-100">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold text-white small">Shortfall Risk Predictor</span>
+                            <span class="badge badge-emerald-soft rounded-pill">{{ clf.get('model', 'RandomForestClassifier') }}</span>
+                        </div>
+                        <p class="small text-muted-fintech mb-2">
+                            3-class risk prediction (Low / Medium / High)
+                            ({{ clf.get('train_size', 0) }} train / {{ clf.get('test_size', 0) }} test).
+                        </p>
+                        <div class="row g-2 small tabular-nums">
+                            <div class="col-6">Accuracy: <strong class="text-emerald">{{ (clf.get('accuracy', 0) * 100)|round(2) }}%</strong></div>
+                            <div class="col-6">Precision: <strong class="text-white">{{ (clf.get('precision', 0) * 100)|round(2) }}%</strong></div>
+                            <div class="col-6">Recall: <strong class="text-white">{{ (clf.get('recall', 0) * 100)|round(2) }}%</strong></div>
+                            <div class="col-6">F1-Score: <strong class="text-sky">{{ (clf.get('f1_score', 0) * 100)|round(2) }}%</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% else %}
+            <p class="small text-muted-fintech mb-0">Model metrics file not found. Run <code>python ml/train_models.py</code> to generate metrics.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+    const fcLabels = {{ chart_labels | tojson }};
+    const fcActuals = {{ chart_actuals | tojson }};
+    const fcPredicted = {{ chart_predicted | tojson }};
+
+    const fcCanvas = document.getElementById('forecastTrendChart');
+    if (fcCanvas) {
+        new Chart(fcCanvas, {
+            type: 'line',
+            data: {
+                labels: fcLabels,
+                datasets: [
+                    {
+                        label: 'Actual Spending',
+                        data: fcActuals,
+                        borderColor: '#38BDF8',
+                        backgroundColor: 'rgba(56, 189, 248, 0.16)',
+                        tension: 0.3,
+                        fill: true,
+                        pointRadius: 4
+                    },
+                    {
+                        label: 'AI Projected Next Month',
+                        data: fcPredicted,
+                        borderColor: '#6366F1',
+                        borderDash: [6, 5],
+                        backgroundColor: 'rgba(99, 102, 241, 0.14)',
+                        tension: 0.3,
+                        pointRadius: 5
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: '#94A3B8', font: { size: 11 } }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(148, 163, 184, 0.1)' },
+                        ticks: {
+                            color: '#94A3B8',
+                            font: { size: 11 },
+                            callback: val => '₹' + Number(val).toLocaleString('en-IN')
+                        }
+                    }
+                },
+                plugins: {
+                    legend: {
+                        labels: { color: '#CBD5E1', usePointStyle: true, boxWidth: 8, padding: 16 }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => ` ${ctx.dataset.label}: ₹${Number(ctx.raw || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                        }
+                    }
+                }
+            }
+        });
+    }
+</script>
+{% endblock %}
